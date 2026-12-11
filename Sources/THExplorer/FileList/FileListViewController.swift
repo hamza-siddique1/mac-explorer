@@ -10,6 +10,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     var onSelectionChange: (() -> Void)?
     var onRename: ((URL, String) -> Void)?
     var contextMenu: (() -> [NSMenuItem])?
+    var onDrop: (([URL], URL, TransferMode) -> Void)?
+    var currentFolder: (() -> URL?)?
 
     private var renaming: (item: FileItem, field: NSTextField)?
     /// A refresh that arrived during a rename; applied afterwards so the editor is not destroyed.
@@ -48,6 +50,9 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         table.target = self
         table.doubleAction = #selector(doubleClicked)
         table.onKey = { [weak self] in self?.handle($0) ?? false }
+        table.registerForDraggedTypes([.fileURL])
+        table.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
+        table.setDraggingSourceOperationMask([.copy, .move], forLocal: false)
         let menu = NSMenu()
         menu.delegate = self
         table.menu = menu
@@ -64,6 +69,12 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     func focus() { view.window?.makeFirstResponder(table) }
+
+    /// Switches to another tab's sort order, including the arrow in the header.
+    func apply(_ newSort: FileSort) {
+        sort = newSort
+        table.sortDescriptors = [NSSortDescriptor(key: newSort.key.rawValue, ascending: newSort.ascending)]
+    }
 
     func clear() {
         deferredListing = nil
@@ -114,6 +125,11 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         }
         if let command {
             if !event.isARepeat { NSApp.sendAction(command, to: nil, from: self) }
+            return true
+        }
+        if event.keyCode == 48, modifiers.subtracting(.shift).isEmpty { // Tab
+            NSApp.sendAction(modifiers.isEmpty ? #selector(WorkspaceViewController.focusNextPane(_:))
+                             : #selector(WorkspaceViewController.focusPreviousPane(_:)), to: nil, from: self)
             return true
         }
         guard modifiers.isEmpty else { return false }
@@ -184,6 +200,42 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         guard selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
         cancelRename()
         return true
+    }
+
+    // MARK: Drag and drop
+
+    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+        row < items.count ? items[row].url as NSURL : nil
+    }
+
+    func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,
+                   proposedDropOperation operation: NSTableView.DropOperation) -> NSDragOperation {
+        // Onto a folder row, or else into the folder being shown.
+        let onFolder = operation == .on && row >= 0 && row < items.count && items[row].isFolder
+        if !onFolder { tableView.setDropRow(-1, dropOperation: .on) }
+        guard let drop = drop(info, row: onFolder ? row : -1) else { return [] }
+        return drop.mode == .move ? .move : .copy
+    }
+
+    func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int,
+                   dropOperation: NSTableView.DropOperation) -> Bool {
+        guard let drop = drop(info, row: row) else { return false }
+        // Let the drag finish before any question is shown.
+        DispatchQueue.main.async { self.onDrop?(drop.sources, drop.folder, drop.mode) }
+        return true
+    }
+
+    private func drop(_ info: NSDraggingInfo, row: Int) -> (sources: [URL], folder: URL, mode: TransferMode)? {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        guard !OperationController.shared.isBusy,
+              let sources = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL],
+              let folder = row >= 0 && row < items.count ? items[row].url : currentFolder?(),
+              var mode = OperationController.shared.operations.dropMode(
+                for: sources, to: folder, forceCopy: NSEvent.modifierFlags.contains(.option))
+        else { return nil }
+        // Some apps only allow their files to be copied.
+        if mode == .move && !info.draggingSourceOperationMask.contains(.move) { mode = .copy }
+        return (sources, folder, mode)
     }
 
     // MARK: Context menu

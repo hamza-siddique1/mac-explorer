@@ -1,17 +1,23 @@
 import AppKit
+import ExplorerCore
 
 /// The right-click menu and the File menu. Items go to whichever pane has focus.
 enum ContextMenu {
     private typealias P = PaneViewController
 
-    static func items(hasSelection: Bool) -> [NSMenuItem] {
-        if hasSelection {
-            return [
-                item("Open", #selector(P.openSelection(_:))),
+    static func items(for selection: [FileItem]) -> [NSMenuItem] {
+        if !selection.isEmpty {
+            let newTab = selection.contains(where: \.isFolder)
+                ? [item("Open in New Tab", #selector(P.openInNewTab(_:))),
+                   item("Add to Favourites", #selector(P.addToFavorites(_:)))] : []
+            return [item("Open", #selector(P.openSelection(_:)))] + newTab + [
                 .separator(),
                 item("Cut", #selector(P.cut(_:))),
                 item("Copy", #selector(P.copy(_:))),
                 item("Paste", #selector(P.paste(_:))),
+                .separator(),
+                item("Copy to Other Pane", #selector(P.copyToOtherPane(_:))),
+                item("Move to Other Pane", #selector(P.moveToOtherPane(_:))),
                 .separator(),
                 item("Rename", #selector(P.renameSelection(_:))),
                 item("Move to Trash", #selector(P.moveSelectionToTrash(_:))),
@@ -29,6 +35,7 @@ enum ContextMenu {
             item("Copy Path", #selector(P.copyPath(_:))),
             item("Open in Terminal", #selector(P.openInTerminal(_:))),
             item("Refresh", #selector(P.refresh(_:))),
+            item("Add This Folder to Favourites", #selector(P.addToFavorites(_:))),
         ]
     }
 
@@ -36,7 +43,14 @@ enum ContextMenu {
     static func fileMenu() -> [NSMenuItem] {
         let folder = item("New Folder", #selector(P.newFolder(_:)))
         folder.keyEquivalent = "N"
+        let tab = item("New Tab", #selector(P.newTab(_:)))
+        tab.keyEquivalent = "t"
+        let close = item("Close Tab", #selector(P.closeTab(_:)))
+        close.keyEquivalent = "w"
         return [
+            tab,
+            close,
+            .separator(),
             folder,
             newMenu(),
             .separator(),
@@ -44,6 +58,9 @@ enum ContextMenu {
             item("Rename", #selector(P.renameSelection(_:))),
             item("Move to Trash", #selector(P.moveSelectionToTrash(_:))),
             item("Delete Permanently…", #selector(P.deleteSelectionPermanently(_:))),
+            .separator(),
+            item("Copy to Other Pane", #selector(P.copyToOtherPane(_:))),
+            item("Move to Other Pane", #selector(P.moveToOtherPane(_:))),
             .separator(),
             item("Copy Path", #selector(P.copyPath(_:))),
             item("Open in Terminal", #selector(P.openInTerminal(_:))),

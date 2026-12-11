@@ -31,15 +31,7 @@ To keep it, create a code signing certificate in Keychain Access
 SIGN_IDENTITY="Your Certificate Name" scripts/build-app.sh
 ```
 
-## Progress
-
-- [x] a. Single pane browsing and navigation
-- [x] b. File actions, safety rules and tests
-- [ ] c. Tabs and shortcuts
-- [ ] d. Multiple panes and drag and drop
-- [ ] e. Sidebar, state restore and polish
-
-## Keys available now
+## Keyboard shortcuts
 
 | Key | Action |
 |---|---|
@@ -50,12 +42,22 @@ SIGN_IDENTITY="Your Certificate Name" scripts/build-app.sh
 | Shift+Cmd+Delete | Delete permanently (asks first) |
 | Cmd+Z | Undo move, rename or Trash |
 | Shift+Cmd+N | New folder |
+| Cmd+T | New tab |
+| Cmd+W | Close tab, or the pane if it is the last tab |
+| Cmd+1 to Cmd+4 | Switch pane |
+| Tab / Shift+Tab | Next / previous pane |
+| Shift+Cmd+D | Split side by side |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
 | Backspace, Cmd+[ | Back |
 | Cmd+] | Forward |
 | Cmd+Up | Up one folder |
 | Cmd+L | Edit the address |
 | F5, Cmd+R | Refresh |
 | Shift+Cmd+. | Show hidden files |
+| Option+Cmd+S | Show or hide the sidebar |
+
+F2 and F5 need the Fn key on most Mac keyboards. While you are typing in a field, the keys
+above edit the text as usual.
 
 ## File safety
 
@@ -65,3 +67,32 @@ SIGN_IDENTITY="Your Certificate Name" scripts/build-app.sh
 - Between drives, the original is deleted only after the copy has been checked.
 - A folder cannot be moved or copied into itself.
 - Undo never overwrites anything.
+
+## Panes and drag and drop
+
+- Choose a layout in the toolbar or the View menu: single, side by side, stacked or 2x2.
+- "Copy to Other Pane" and "Move to Other Pane" (right-click or File menu) use the pane you used last.
+- Dragging moves within a drive and copies between drives. Hold Option to copy.
+
+## Sidebar
+
+- Click a favourite or drive to open it in the active pane.
+- Add a folder: right-click it → Add to Favourites. Remove or eject from the sidebar's right-click menu.
+
+## Saved state
+
+The layout, divider positions, tabs, sorting and hidden-file setting are restored at the next launch.
+They are stored with your favourites in `~/Library/Application Support/TH Explorer`.
+If a saved folder no longer exists, its nearest parent opens instead.
+
+## Project layout
+
+| Folder | Contents |
+|---|---|
+| `Sources/ExplorerCore` | File operations, browsing and saved state. No UI. |
+| `Sources/THExplorer` | The AppKit app. |
+| `Tests/ExplorerCoreTests` | Tests for ExplorerCore. |
+
+## Not in version 1
+
+Search with filters, zip/unzip, preview pane, thumbnail view.

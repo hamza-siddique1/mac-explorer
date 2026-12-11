@@ -19,15 +19,35 @@ extension PaneViewController {
 
     @objc func paste(_ sender: Any?) {
         let sources = FileClipboard.shared.urls
-        guard !sources.isEmpty, let window = view.window else { NSSound.beep(); return }
+        guard !sources.isEmpty else { NSSound.beep(); return }
         let isCut = FileClipboard.shared.isCut
-        let folder = currentFolder
-        operations.run(isCut ? "Moving" : "Copying", in: window, work: { operations, context in
-            operations.transfer(sources, to: folder, mode: isCut ? .move : .copy, resolve: context.resolve,
+        transfer(sources, to: currentFolder, mode: isCut ? .move : .copy) { result in
+            if isCut { FileClipboard.shared.didMove(result.completed, of: sources) }
+        }
+    }
+
+    @objc func copyToOtherPane(_ sender: Any?) { sendToOtherPane(.copy) }
+    @objc func moveToOtherPane(_ sender: Any?) { sendToOtherPane(.move) }
+
+    private func sendToOtherPane(_ mode: TransferMode) {
+        guard !selection.isEmpty, let other = workspace?.otherPane(than: self) else { NSSound.beep(); return }
+        transfer(selection, to: other.currentFolder, mode: mode) { [weak other] result in
+            other?.reload(selecting: result.created)
+        }
+    }
+
+    /// Copies or moves into `folder`: used by Paste, drag and drop, and the other-pane commands.
+    func transfer(_ sources: [URL], to folder: URL, mode: TransferMode,
+                  then: ((OperationResult) -> Void)? = nil) {
+        guard let window = view.window else { return }
+        operations.run(mode == .move ? "Moving" : "Copying", in: window, work: { operations, context in
+            operations.transfer(sources, to: folder, mode: mode, resolve: context.resolve,
                                 progress: context.progress, isCancelled: context.isCancelled)
         }, completion: { [weak self] result in
-            if isCut { FileClipboard.shared.didMove(result.completed, of: sources) }
-            self?.reload(selecting: result.created)
+            // New items are selected if they landed in the folder on screen.
+            let here = folder == self?.currentFolder
+            self?.reload(selecting: here ? result.created : [])
+            then?(result)
         })
     }
 
@@ -83,6 +103,13 @@ extension PaneViewController {
         }
     }
 
+    /// The selected folders, or the current folder when nothing is selected.
+    @objc func addToFavorites(_ sender: Any?) {
+        let items = list.selectedItems
+        let folders = items.isEmpty ? [currentFolder] : items.filter(\.isFolder).map(\.url)
+        folders.forEach(FavoritesModel.shared.add)
+    }
+
     @objc func copyPath(_ sender: Any?) {
         let urls = selection.isEmpty ? [currentFolder] : selection
         NSPasteboard.general.clearContents()
@@ -106,6 +133,8 @@ extension PaneViewController {
         case #selector(cut(_:)), #selector(copy(_:)), #selector(openSelection(_:)),
              #selector(moveSelectionToTrash(_:)), #selector(deleteSelectionPermanently(_:)):
             return count > 0 && !isEditingText && !operations.isBusy
+        case #selector(copyToOtherPane(_:)), #selector(moveToOtherPane(_:)):
+            return count > 0 && (workspace?.paneCount ?? 1) > 1 && !isEditingText && !operations.isBusy
         case #selector(renameSelection(_:)):
             return count == 1 && !isEditingText && !operations.isBusy
         case #selector(paste(_:)):

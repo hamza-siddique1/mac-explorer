@@ -22,7 +22,9 @@ enum MainMenu {
             item("Paste", #selector(NSText.paste(_:)), "v"),
             item("Select All", #selector(NSText.selectAll(_:)), "a"),
         ])
-        add(to: main, title: "View", items: [
+        add(to: main, title: "View", items: WorkspaceViewController.layoutMenuItems() + [
+            .separator(),
+            item("Show Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .option]),
             item("Show Hidden Files", #selector(PaneViewController.toggleHiddenFiles(_:)), "."  , [.command, .shift]),
             item("Refresh", #selector(PaneViewController.refresh(_:)), "r"),
         ])
@@ -36,7 +38,18 @@ enum MainMenu {
         ])
         add(to: main, title: "Window", items: [
             item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
-            item("Close", #selector(NSWindow.performClose(_:)), "w"),
+            item("Next Pane", #selector(WorkspaceViewController.focusNextPane(_:))),
+            item("Previous Pane", #selector(WorkspaceViewController.focusPreviousPane(_:))),
+        ] + (0..<4).map { number in
+            let pane = item("Pane \(number + 1)", #selector(WorkspaceViewController.focusPane(_:)), "\(number + 1)")
+            pane.tag = number
+            return pane
+        } + [
+            .separator(),
+            item("Close Window", #selector(NSWindow.performClose(_:)), "W"),
+            .separator(),
+            item("Show Next Tab", #selector(PaneViewController.showNextTab(_:)), "\t", .control),
+            item("Show Previous Tab", #selector(PaneViewController.showPreviousTab(_:)), "\u{19}", [.control, .shift]),
         ])
         return main
     }

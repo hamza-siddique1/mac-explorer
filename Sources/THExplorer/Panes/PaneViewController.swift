@@ -1,10 +1,19 @@
 import AppKit
 import ExplorerCore
 
-/// Toolbar, address bar, file list and status line for one location.
+/// Tabs, toolbar, address bar, file list and status line.
 final class PaneViewController: NSViewController, NSMenuItemValidation {
-    private var history: NavigationHistory
-    private var showHidden = false
+    weak var workspace: WorkspaceViewController?
+    /// Draws the border that marks the active pane.
+    private let highlight = HighlightView()
+    var tabs: TabList
+    /// The active tab's history.
+    private var history: NavigationHistory {
+        get { tabs.active.history }
+        set { tabs.active.history = newValue }
+    }
+    let tabBar = TabBar()
+    var showHidden = false
     private var watcher: FolderWatcher?
     /// Bumped on each load so that a slow, outdated load is ignored.
     private var loadGeneration = 0
@@ -19,7 +28,7 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
     private let errorView = ErrorView()
 
     init(folder: URL) {
-        history = NavigationHistory(folder)
+        tabs = TabList(TabState(folder: folder))
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -35,12 +44,21 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         status.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         status.textColor = .secondaryLabelColor
 
-        for subview in [toolbar, list.view, errorView, status] {
+        for subview in [tabBar, toolbar, list.view, errorView, status] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
         }
+        highlight.frame = view.bounds
+        highlight.autoresizingMask = [.width, .height]
+        highlight.isHidden = true
+        view.addSubview(highlight)
         NSLayoutConstraint.activate([
-            toolbar.topAnchor.constraint(equalTo: view.topAnchor),
+            view.widthAnchor.constraint(greaterThanOrEqualToConstant: 260),
+            view.heightAnchor.constraint(greaterThanOrEqualToConstant: 160),
+            tabBar.topAnchor.constraint(equalTo: view.topAnchor),
+            tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            toolbar.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
             toolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             toolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             addressBar.heightAnchor.constraint(equalToConstant: 26),
@@ -57,20 +75,34 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
             errorView.trailingAnchor.constraint(equalTo: list.view.trailingAnchor),
         ])
 
+        tabBar.onSelect = { [weak self] in self?.selectTab($0) }
+        tabBar.onClose = { [weak self] in self?.closeTab(at: $0) }
+        tabBar.onNew = { [weak self] in self?.newTab(nil) }
+        list.onDrop = { [weak self] in self?.transfer($0, to: $1, mode: $2) }
+        list.currentFolder = { [weak self] in self?.currentFolder }
         list.onOpen = { [weak self] in self?.open($0) }
         list.onBack = { [weak self] in self?.goBack(nil) }
         list.onRefresh = { [weak self] in self?.refresh(nil) }
         list.onSelectionChange = { [weak self] in self?.updateStatus() }
         list.onRename = { [weak self] in self?.rename($0, to: $1) }
-        list.contextMenu = { [weak self] in self.map { ContextMenu.items(hasSelection: $0.list.selectionCount > 0) } ?? [] }
+        list.contextMenu = { [weak self] in self.map { ContextMenu.items(for: $0.list.selectedItems) } ?? [] }
         addressBar.onNavigate = { [weak self] in self?.navigate(to: $0) }
         addressBar.onSubmit = { [weak self] in self?.submitAddress($0) }
         addressBar.onEndEditing = { [weak self] in self?.focusList() }
 
+        list.apply(tabs.active.sort)
         showCurrentFolder()
     }
 
+    func snapshot() -> SessionState.Pane {
+        var current = tabs
+        if isViewLoaded { current.active.sort = list.sort }
+        return SessionState.Pane(tabs: current, showHidden: showHidden)
+    }
+
     func focusList() { list.focus() }
+
+    func setHighlighted(_ on: Bool) { highlight.isHidden = !on }
 
     var currentFolder: URL { history.current }
 
@@ -85,7 +117,9 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         updateWindowTitle()
     }
 
-    private func updateWindowTitle() {
+    /// The window is named after the active pane's folder.
+    func updateWindowTitle() {
+        guard workspace?.activePane === self else { return }
         let folder = history.current
         view.window?.title = folder.path == "/" ? "Macintosh HD" : folder.lastPathComponent
     }
@@ -99,7 +133,7 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
 
     @objc func goBack(_ sender: Any?) {
         let leaving = history.current
-        if history.goBack() { showCurrentFolder(selecting: leaving) }
+        if history.goBack() { showCurrentFolder(selecting: [leaving]) }
     }
 
     @objc func goForward(_ sender: Any?) {
@@ -107,8 +141,13 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
     }
 
     @objc func goUp(_ sender: Any?) {
+        // While typing, Cmd+Up moves the cursor instead.
+        if sender is NSMenuItem, let editor = view.window?.firstResponder as? NSText {
+            editor.moveToBeginningOfDocument(nil)
+            return
+        }
         let leaving = history.current
-        if history.goUp() { showCurrentFolder(selecting: leaving) }
+        if history.goUp() { showCurrentFolder(selecting: [leaving]) }
     }
 
     @objc func refresh(_ sender: Any?) { reload() }
@@ -127,7 +166,7 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         switch menuItem.action {
         case #selector(goBack(_:)): return history.canGoBack
         case #selector(goForward(_:)): return history.canGoForward
-        case #selector(goUp(_:)): return history.canGoUp
+        case #selector(goUp(_:)): return history.canGoUp || isEditingText
         case #selector(toggleHiddenFiles(_:)): menuItem.state = showHidden ? .on : .off
         default: break
         }
@@ -156,9 +195,10 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
 
     // MARK: Loading
 
-    private func showCurrentFolder(selecting: URL? = nil) {
+    func showCurrentFolder(selecting: [URL] = []) {
         let folder = history.current
         addressBar.show(folder)
+        updateTabBar()
         updateWindowTitle()
         backButton.isEnabled = history.canGoBack
         forwardButton.isEnabled = history.canGoForward
@@ -167,7 +207,7 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         errorView.isHidden = true
         status.stringValue = "Loading…"
         watcher = FolderWatcher(folder: folder) { [weak self] in self?.reload() }
-        reload(selecting: selecting.map { [$0] } ?? [])
+        reload(selecting: selecting)
     }
 
     /// Reads the folder again. `selecting` replaces the selection once loaded.
@@ -212,4 +252,16 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         button.widthAnchor.constraint(equalToConstant: 30).isActive = true
         return button
     }
+}
+
+/// A coloured frame that lets clicks through.
+private final class HighlightView: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.controlAccentColor.setStroke()
+        let path = NSBezierPath(rect: bounds.insetBy(dx: 1, dy: 1))
+        path.lineWidth = 2
+        path.stroke()
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
