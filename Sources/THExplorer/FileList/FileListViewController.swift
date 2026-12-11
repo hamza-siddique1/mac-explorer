@@ -38,7 +38,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     private var header: NSTableHeaderView?
     private var nameWidth: CGFloat = 380
     /// An item was clicked in a neighbouring column.
-    var onShow: ((_ folder: URL, _ item: URL) -> Void)?
+    var onShow: ((_ folder: URL, _ item: FileItem) -> Void)?
     var showsHidden: (() -> Bool)?
     var folderMenu: ((URL) -> [NSMenuItem])?
 

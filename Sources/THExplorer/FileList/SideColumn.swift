@@ -2,9 +2,9 @@ import AppKit
 import ExplorerCore
 
 /// A neighbouring folder in the Columns view: the parent on the left, or the
-/// selected folder on the right. Clicking an item there moves to it.
+/// selected folder on the right. Clicking a folder there opens it.
 final class SideColumn: NSScrollView, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
-    var onClick: ((_ folder: URL, _ item: URL) -> Void)?
+    var onClick: ((_ folder: URL, _ item: FileItem) -> Void)?
     var icon: ((FileItem) -> NSImage)?
     /// The right-click menu for creating and pasting inside a folder.
     var menuItems: ((URL) -> [NSMenuItem])?
@@ -71,8 +71,11 @@ final class SideColumn: NSScrollView, NSTableViewDataSource, NSTableViewDelegate
     }
 
     @objc private func clicked() {
+        // The first click of a double-click already moved the columns, so the second
+        // would land on whatever slid under the pointer.
+        guard NSApp.currentEvent?.clickCount == 1 else { return }
         let row = table.clickedRow
-        if let folder, row >= 0, row < items.count { onClick?(folder, items[row].url) }
+        if let folder, row >= 0, row < items.count { onClick?(folder, items[row]) }
     }
 
     /// On a folder, the menu works inside it; elsewhere, inside this column's folder.

@@ -91,6 +91,22 @@ extension PaneViewController {
         operations.undo(in: window) { [weak self] result in self?.reload(selecting: result.created) }
     }
 
+    @objc func compressSelection(_ sender: Any?) {
+        let urls = selection
+        guard !urls.isEmpty, let window = view.window else { return }
+        operations.run("Compressing", in: window, work: { operations, context in
+            operations.compress(urls, isCancelled: context.isCancelled)
+        }, completion: { [weak self] result in self?.reload(selecting: result.created) })
+    }
+
+    @objc func extractSelection(_ sender: Any?) {
+        let urls = selection
+        guard !urls.isEmpty, let window = view.window else { return }
+        operations.run("Extracting", in: window, work: { operations, context in
+            operations.extract(urls, isCancelled: context.isCancelled)
+        }, completion: { [weak self] result in self?.reload(selecting: result.created) })
+    }
+
     @objc func newFolder(_ sender: Any?) { create(.folder) }
     @objc func newBlankFile(_ sender: Any?) { create(.blank) }
     @objc func newTextFile(_ sender: Any?) { create(.text) }
@@ -146,8 +162,12 @@ extension PaneViewController {
         let count = list.selectionCount
         switch item.action {
         case #selector(cut(_:)), #selector(copy(_:)), #selector(openSelection(_:)),
-             #selector(moveSelectionToTrash(_:)), #selector(deleteSelectionPermanently(_:)):
+             #selector(moveSelectionToTrash(_:)), #selector(deleteSelectionPermanently(_:)),
+             #selector(compressSelection(_:)):
             return count > 0 && !isEditingText && !operations.isBusy
+        case #selector(extractSelection(_:)):
+            let zips = list.selectedItems.allSatisfy { !$0.isFolder && $0.url.pathExtension.lowercased() == "zip" }
+            return count > 0 && zips && !isEditingText && !operations.isBusy
         case #selector(copyToOtherPane(_:)), #selector(moveToOtherPane(_:)):
             return count > 0 && (workspace?.paneCount ?? 1) > 1 && !isEditingText && !operations.isBusy
         case #selector(renameSelection(_:)):

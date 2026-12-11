@@ -1,6 +1,10 @@
 import AppKit
 import ExplorerCore
 
+private extension FileItem {
+    var isZip: Bool { !isFolder && url.pathExtension.lowercased() == "zip" }
+}
+
 /// The right-click menu and the File menu. Items go to whichever pane has focus.
 enum ContextMenu {
     private typealias P = PaneViewController
@@ -11,7 +15,9 @@ enum ContextMenu {
                 ? [item("Open in New Tab", #selector(P.openInNewTab(_:))),
                    item("Add to Favourites", #selector(P.addToFavorites(_:))),
                    colorMenu(for: selection.filter(\.isFolder))] : []
-            return [item("Open", #selector(P.openSelection(_:)))] + newTab + [
+            var zip = [item("Compress to ZIP", #selector(P.compressSelection(_:)))]
+            if selection.allSatisfy(\.isZip) { zip.append(item("Extract ZIP", #selector(P.extractSelection(_:)))) }
+            return [item("Open", #selector(P.openSelection(_:)))] + newTab + [.separator()] + zip + [
                 .separator(),
                 item("Cut", #selector(P.cut(_:))),
                 item("Copy", #selector(P.copy(_:))),
@@ -87,6 +93,9 @@ enum ContextMenu {
             item("Rename", #selector(P.renameSelection(_:))),
             item("Move to Trash", #selector(P.moveSelectionToTrash(_:))),
             item("Delete Permanently…", #selector(P.deleteSelectionPermanently(_:))),
+            .separator(),
+            item("Compress to ZIP", #selector(P.compressSelection(_:))),
+            item("Extract ZIP", #selector(P.extractSelection(_:))),
             .separator(),
             item("Copy to Other Pane", #selector(P.copyToOtherPane(_:))),
             item("Move to Other Pane", #selector(P.moveToOtherPane(_:))),

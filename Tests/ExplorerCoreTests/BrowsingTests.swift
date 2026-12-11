@@ -12,18 +12,18 @@ private func item(_ name: String, folder: Bool = false, size: Int64? = nil, day:
                  item("a10.txt", size: 5, day: 3), item("a2.txt", size: 20, day: 2),
                  item("alpha", folder: true)]
 
-    @Test func foldersFirstThenNaturalNameOrder() {
-        #expect(FileSort().sorted(items).map(\.name) == ["alpha", "Zeta", "a2.txt", "a10.txt", "b.txt"])
+    @Test func foldersAndFilesMixInNaturalNameOrder() {
+        let names = FileSort(key: .name, ascending: true).sorted(items).map(\.name)
+        #expect(names == ["a2.txt", "a10.txt", "alpha", "b.txt", "Zeta"])
     }
 
-    @Test func foldersStayFirstWhenDescending() {
-        let names = FileSort(key: .name, ascending: false).sorted(items).map(\.name)
-        #expect(names == ["Zeta", "alpha", "b.txt", "a10.txt", "a2.txt"])
+    @Test func newestFirstByDefault() {
+        #expect(FileSort().sorted(items).map(\.name) == ["a10.txt", "a2.txt", "b.txt", "Zeta", "alpha"])
     }
 
     @Test func bySizeAndDate() {
-        #expect(FileSort(key: .size).sorted(items).suffix(3).map(\.name) == ["a10.txt", "b.txt", "a2.txt"])
-        #expect(FileSort(key: .modified).sorted(items).suffix(3).map(\.name) == ["b.txt", "a2.txt", "a10.txt"])
+        #expect(FileSort(key: .size, ascending: true).sorted(items).suffix(3).map(\.name) == ["a10.txt", "b.txt", "a2.txt"])
+        #expect(FileSort(key: .modified, ascending: true).sorted(items).suffix(3).map(\.name) == ["b.txt", "a2.txt", "a10.txt"])
     }
 }
 

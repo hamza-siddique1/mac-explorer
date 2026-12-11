@@ -16,7 +16,7 @@
 
 ## Why Mac Explorer?
 
-If you moved from Windows to a Mac, you may miss an address bar you can type in, folders listed first,
+If you moved from Windows to a Mac, you may miss an address bar you can type in,
 Cut and Paste for files, and Backspace to go back. Mac Explorer brings those to macOS in a fast,
 native app with a frosted glass design.
 
@@ -36,8 +36,9 @@ native app with a frosted glass design.
 - Extra large, large, medium and small icons, list, details and Finder-style columns
 - Columns view groups files by size when sorted by size
 - Previews for pictures, PDFs and other documents in the larger icon views
-- Sort by name, date modified, type or size, with folders always first
+- Sort by name, date modified, type or size, newest first by default
 - Separate zoom level for every tab
+- Compress to ZIP and Extract ZIP from the right-click menu
 - Colored folders: right-click a folder → Folder Color
 
 ### File management

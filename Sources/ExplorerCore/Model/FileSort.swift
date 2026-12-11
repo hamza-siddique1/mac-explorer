@@ -8,15 +8,15 @@ public struct FileSort: Equatable, Codable, Sendable {
     public var key: SortKey
     public var ascending: Bool
 
-    public init(key: SortKey = .name, ascending: Bool = true) {
+    /// Newest first unless told otherwise.
+    public init(key: SortKey = .modified, ascending: Bool = false) {
         self.key = key
         self.ascending = ascending
     }
 
-    /// Sorts the items. Folders always come first, whatever the direction.
+    /// Sorts the items, with folders and files mixed.
     public func sorted(_ items: [FileItem]) -> [FileItem] {
         items.sorted { a, b in
-            if a.isFolder != b.isFolder { return a.isFolder }
             var order = compare(a, b)
             // Ties fall back to the name so the order is stable.
             if order == .orderedSame { order = a.name.localizedStandardCompare(b.name) }

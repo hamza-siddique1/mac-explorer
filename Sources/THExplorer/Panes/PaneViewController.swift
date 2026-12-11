@@ -94,8 +94,12 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         list.showsHidden = { [weak self] in self?.showHidden ?? false }
         list.onShow = { [weak self] folder, item in
             guard let self else { return }
-            if folder.path != self.currentFolder.path { self.history.visit(folder) }
-            self.showCurrentFolder(selecting: [item])
+            if item.isFolder {
+                if item.url.path != self.currentFolder.path { self.navigate(to: item.url) }
+            } else {
+                if folder.path != self.currentFolder.path { self.history.visit(folder) }
+                self.showCurrentFolder(selecting: [item.url])
+            }
             self.focusList()
         }
         list.onBack = { [weak self] in self?.goBack(nil) }
@@ -188,7 +192,7 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
     @objc func chooseSort(_ sender: NSMenuItem) {
         guard let key = (sender.representedObject as? String).flatMap(SortKey.init(rawValue:)) else { return }
         // Choosing the current order again reverses it.
-        let ascending = list.sort.key == key ? !list.sort.ascending : true
+        let ascending = list.sort.key == key ? !list.sort.ascending : key != .modified
         list.sortBy(FileSort(key: key, ascending: ascending))
     }
 
