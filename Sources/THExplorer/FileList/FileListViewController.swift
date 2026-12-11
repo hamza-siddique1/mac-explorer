@@ -117,6 +117,9 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         NotificationCenter.default.addObserver(self, selector: #selector(refreshCutMarks),
                                                name: NSApplication.didBecomeActiveNotification, object: nil)
 
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshColors),
+                                               name: FolderColorsModel.changed, object: nil)
+
         tableScroll.documentView = table
         tableScroll.hasVerticalScroller = true
         tableScroll.hasHorizontalScroller = true
@@ -398,6 +401,13 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         contextMenu?().forEach(menu.addItem)
     }
 
+    @objc private func refreshColors() {
+        guard renaming == nil else { return }
+        let selected = Set(selectedItems.map(\.name))
+        reloadItems()
+        select(names: selected)
+    }
+
     @objc private func refreshCutMarks() {
         guard renaming == nil else { return }
         if !isDetails {
@@ -503,9 +513,12 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     private func icon(for item: FileItem) -> NSImage {
         let ext = item.url.pathExtension.lowercased()
         let unique = ext == "app" || (item.isFolder && !ext.isEmpty)
-        let key = (unique ? item.url.path : item.isFolder ? "/folder" : "." + ext) as NSString
+        let color = item.isFolder ? FolderColorsModel.shared.colors.color(of: item.url) : nil
+        let shared = unique ? item.url.path : item.isFolder ? "/folder" : "." + ext
+        let key = (shared + (color.map { "#" + $0.rawValue } ?? "")) as NSString
         if let cached = icons.object(forKey: key) { return cached }
-        let icon = NSWorkspace.shared.icon(forFile: item.url.path)
+        let plain = NSWorkspace.shared.icon(forFile: item.url.path)
+        let icon = color?.tint(plain) ?? plain
         icons.setObject(icon, forKey: key)
         return icon
     }

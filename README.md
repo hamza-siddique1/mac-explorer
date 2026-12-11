@@ -37,6 +37,7 @@ native app with a frosted glass design.
 - Previews for pictures, PDFs and other documents in the larger icon views
 - Sort by name, date modified, type or size, with folders always first
 - Separate zoom level for every tab
+- Colored folders: right-click a folder → Folder Color
 
 ### File management
 - Cut, copy, paste, rename, Trash and permanent delete

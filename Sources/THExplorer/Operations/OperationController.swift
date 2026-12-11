@@ -68,7 +68,10 @@ final class OperationController {
             DispatchQueue.main.async {
                 self.isBusy = false
                 if let sheet { window.endSheet(sheet) }
-                if let record = result.undo { self.history.push(record) }
+                if let record = result.undo {
+                    self.history.push(record)
+                    FolderColorsModel.shared.follow(record)
+                }
                 completion(result)
                 self.report(result.failures, title: title, in: window)
             }
@@ -79,7 +82,10 @@ final class OperationController {
         guard !isBusy, let record = history.pop() else { NSSound.beep(); return }
         run("Undo \(record.name)", in: window, work: { operations, context in
             operations.undo(record, progress: context.progress, isCancelled: context.isCancelled)
-        }, completion: completion)
+        }, completion: { result in
+            FolderColorsModel.shared.followUndo(record)
+            completion(result)
+        })
     }
 
     private func report(_ failures: [OperationFailure], title: String, in window: NSWindow) {

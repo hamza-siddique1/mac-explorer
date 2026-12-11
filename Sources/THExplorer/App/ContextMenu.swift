@@ -9,7 +9,8 @@ enum ContextMenu {
         if !selection.isEmpty {
             let newTab = selection.contains(where: \.isFolder)
                 ? [item("Open in New Tab", #selector(P.openInNewTab(_:))),
-                   item("Add to Favourites", #selector(P.addToFavorites(_:)))] : []
+                   item("Add to Favourites", #selector(P.addToFavorites(_:))),
+                   colorMenu(for: selection.filter(\.isFolder))] : []
             return [item("Open", #selector(P.openSelection(_:)))] + newTab + [
                 .separator(),
                 item("Cut", #selector(P.cut(_:))),
@@ -79,6 +80,23 @@ enum ContextMenu {
             item("HTML File (.html)", #selector(P.newHTMLFile(_:))),
         ].forEach(menu.addItem)
         let holder = NSMenuItem(title: "New", action: nil, keyEquivalent: "")
+        holder.submenu = menu
+        return holder
+    }
+
+    private static func colorMenu(for folders: [FileItem]) -> NSMenuItem {
+        // A color is ticked only if every selected folder has it.
+        let current = Set(folders.map { FolderColorsModel.shared.colors.color(of: $0.url) })
+        let menu = NSMenu(title: "Folder Color")
+        for color in [nil] + FolderColor.allCases.map(Optional.some) {
+            let choice = item(color?.title ?? "Default", #selector(P.chooseFolderColor(_:)))
+            choice.representedObject = color?.rawValue
+            choice.image = color?.swatch
+            choice.state = current == [color] ? .on : .off
+            menu.addItem(choice)
+            if color == nil { menu.addItem(.separator()) }
+        }
+        let holder = NSMenuItem(title: "Folder Color", action: nil, keyEquivalent: "")
         holder.submenu = menu
         return holder
     }

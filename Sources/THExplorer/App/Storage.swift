@@ -8,5 +8,6 @@ enum Storage {
         .appendingPathComponent("TH Explorer")
 
     static let session = JSONStore<SessionState>(file: folder.appendingPathComponent("session.json"))
+    static let folderColors = JSONStore<FolderColors>(file: folder.appendingPathComponent("folder-colors.json"))
     static let favorites = JSONStore<Favorites>(file: folder.appendingPathComponent("favorites.json"))
 }

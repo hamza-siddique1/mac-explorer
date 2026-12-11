@@ -78,7 +78,10 @@ extension PaneViewController {
             DispatchQueue.main.async {
                 self?.operations.run("Deleting", in: window, work: { operations, context in
                     operations.deletePermanently(urls, isCancelled: context.isCancelled)
-                }, completion: { _ in self?.reload() })
+                }, completion: { _ in
+                    FolderColorsModel.shared.forgetDeleted(urls)
+                    self?.reload()
+                })
             }
         }
     }
@@ -108,6 +111,11 @@ extension PaneViewController {
         let items = list.selectedItems
         let folders = items.isEmpty ? [currentFolder] : items.filter(\.isFolder).map(\.url)
         folders.forEach(FavoritesModel.shared.add)
+    }
+
+    @objc func chooseFolderColor(_ sender: NSMenuItem) {
+        let color = (sender.representedObject as? String).flatMap(FolderColor.init(rawValue:))
+        FolderColorsModel.shared.set(color, for: list.selectedItems.filter(\.isFolder).map(\.url))
     }
 
     @objc func copyPath(_ sender: Any?) {
