@@ -3,12 +3,12 @@ import ExplorerCore
 
 extension PaneViewController {
     @objc func newTab(_ sender: Any?) {
-        openTab(TabState(folder: currentFolder, sort: list.sort))
+        openTab(TabState(folder: currentFolder, sort: list.sort, zoom: tabs.active.zoom))
     }
 
     @objc func openInNewTab(_ sender: Any?) {
         guard let folder = list.selectedItems.first(where: \.isFolder) else { return }
-        openTab(TabState(folder: folder.url, sort: list.sort))
+        openTab(TabState(folder: folder.url, sort: list.sort, zoom: tabs.active.zoom))
     }
 
     /// Cmd+W. With a single tab left it closes the pane, or the window if it is the only pane.
@@ -45,6 +45,7 @@ extension PaneViewController {
         guard tabs != before else { return }
         list.clear()
         list.apply(tabs.active.sort)
+        list.apply(zoom: tabs.active.zoom)
         showCurrentFolder(selecting: tabs.active.selection)
         focusList()
     }

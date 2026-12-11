@@ -1,4 +1,4 @@
-# TH Explorer
+# Windows Explorer
 
 A native macOS file manager with a Windows Explorer feel. Requires macOS 14 or later.
 
@@ -11,7 +11,7 @@ scripts/run.sh        # build and launch
 ```
 
 ```bash
-scripts/build-app.sh  # only build "build/TH Explorer.app"
+scripts/build-app.sh  # only build "build/Windows Explorer.app"
 ```
 
 ```bash
@@ -21,7 +21,7 @@ scripts/test.sh       # run the tests (they only touch temporary folders)
 ## Full Disk Access
 
 macOS protects some folders (Mail, Safari data, other apps' data). To browse them, open
-System Settings → Privacy & Security → Full Disk Access, add `build/TH Explorer.app`, and reopen it.
+System Settings → Privacy & Security → Full Disk Access, add `build/Windows Explorer.app`, and reopen it.
 
 The build is signed ad hoc by default, so macOS may forget this permission after a rebuild.
 To keep it, create a code signing certificate in Keychain Access
@@ -55,6 +55,8 @@ SIGN_IDENTITY="Your Certificate Name" scripts/build-app.sh
 | F5, Cmd+R | Refresh |
 | Shift+Cmd+. | Show hidden files |
 | Option+Cmd+S | Show or hide the sidebar |
+| Ctrl + / Ctrl − (or Cmd) | Zoom the current tab in or out |
+| Ctrl+0 | Normal size |
 
 F2 and F5 need the Fn key on most Mac keyboards. While you are typing in a field, the keys
 above edit the text as usual.

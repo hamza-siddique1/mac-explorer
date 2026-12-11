@@ -15,7 +15,7 @@ final class AddressBar: NSView, NSTextFieldDelegate {
     init() {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 5
+        layer?.cornerRadius = 8
         layer?.borderWidth = 1
         layer?.masksToBounds = true
         setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -45,7 +45,7 @@ final class AddressBar: NSView, NSTextFieldDelegate {
 
     override func updateLayer() {
         layer?.borderColor = NSColor.separatorColor.cgColor
-        layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.45).cgColor
     }
 
     override var wantsUpdateLayer: Bool { true }

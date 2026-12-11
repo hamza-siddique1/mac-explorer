@@ -20,6 +20,12 @@ final class FileTableView: NSTableView {
 
 final class FileCell: NSTableCellView {
     let label = NSTextField(labelWithString: "")
+    private var iconSize: [NSLayoutConstraint] = []
+
+    func apply(zoom: Double) {
+        label.font = .systemFont(ofSize: NSFont.systemFontSize * zoom)
+        iconSize.forEach { $0.constant = (16 * zoom).rounded() }
+    }
 
     init(identifier: NSUserInterfaceItemIdentifier, hasIcon: Bool) {
         super.init(frame: .zero)
@@ -35,11 +41,12 @@ final class FileCell: NSTableCellView {
             icon.translatesAutoresizingMaskIntoConstraints = false
             addSubview(icon)
             imageView = icon
-            NSLayoutConstraint.activate([
+            icon.imageScaling = .scaleProportionallyUpOrDown
+            iconSize = [icon.widthAnchor.constraint(equalToConstant: 16),
+                        icon.heightAnchor.constraint(equalToConstant: 16)]
+            NSLayoutConstraint.activate(iconSize + [
                 icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
                 icon.centerYAnchor.constraint(equalTo: centerYAnchor),
-                icon.widthAnchor.constraint(equalToConstant: 16),
-                icon.heightAnchor.constraint(equalToConstant: 16),
             ])
             leading = icon.trailingAnchor
         }

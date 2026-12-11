@@ -18,6 +18,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     private var deferredListing: (() -> Void)?
 
     private(set) var sort = FileSort()
+    private(set) var zoom = 1.0
     private var items: [FileItem] = []
     private let table = FileTableView()
     private let icons = NSCache<NSString, NSImage>()
@@ -42,9 +43,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         table.dataSource = self
         table.delegate = self
         table.rowHeight = 22
-        table.style = .fullWidth
+        table.style = .inset
+        table.backgroundColor = .clear
         table.allowsMultipleSelection = true
-        table.usesAlternatingRowBackgroundColors = true
+        table.usesAlternatingRowBackgroundColors = false
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.sortDescriptors = [NSSortDescriptor(key: SortKey.name.rawValue, ascending: true)]
         table.target = self
@@ -63,6 +65,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
         let scroll = NSScrollView()
         scroll.documentView = table
+        scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = true
         view = scroll
@@ -74,6 +77,27 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     func apply(_ newSort: FileSort) {
         sort = newSort
         table.sortDescriptors = [NSSortDescriptor(key: newSort.key.rawValue, ascending: newSort.ascending)]
+    }
+
+    /// Scales rows, text, icons and column widths.
+    func apply(zoom newZoom: Double) {
+        guard newZoom != zoom else { return }
+        cancelRename()
+        let ratio = newZoom / zoom
+        zoom = newZoom
+        table.rowHeight = (22 * zoom).rounded()
+        // The name column takes whatever width the others leave.
+        var added: CGFloat = 0
+        for column in table.tableColumns.dropFirst() {
+            let old = column.width
+            column.width = old * ratio
+            added += column.width - old
+        }
+        let name = table.tableColumns[0]
+        name.width = max(name.minWidth, name.width - added)
+        let selected = Set(selectedItems.map(\.name))
+        table.reloadData()
+        select(names: selected)
     }
 
     func clear() {
@@ -292,6 +316,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         case .type: text = item.type
         case .size: text = Formatting.size(item.size)
         }
+        cell.apply(zoom: zoom)
         cell.label.stringValue = text
         cell.label.alignment = key == .size ? .right : .natural
         cell.label.textColor = key == .name ? .labelColor : .secondaryLabelColor

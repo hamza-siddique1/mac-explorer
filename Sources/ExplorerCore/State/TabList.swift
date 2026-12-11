@@ -5,8 +5,10 @@ public struct TabState: Equatable, Sendable {
     public var history: NavigationHistory
     public var sort: FileSort
     public var selection: [URL] = []
+    public var zoom: Double
 
-    public init(folder: URL, sort: FileSort = FileSort()) {
+    public init(folder: URL, sort: FileSort = FileSort(), zoom: Double = 1) {
+        self.zoom = zoom
         history = NavigationHistory(folder)
         self.sort = sort
     }

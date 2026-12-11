@@ -23,7 +23,7 @@ final class TabBar: NSView {
         addSubview(add)
 
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 28),
+            heightAnchor.constraint(equalToConstant: 32),
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
             stack.heightAnchor.constraint(equalToConstant: 24),
@@ -62,7 +62,7 @@ private final class TabItemView: NSView {
         self.isActive = isActive
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 5
+        layer?.cornerRadius = 8
         layer?.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
         toolTip = title
         setAccessibilityElement(true)
@@ -106,8 +106,8 @@ private final class TabItemView: NSView {
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        layer?.backgroundColor = (isActive ? NSColor.unemphasizedSelectedContentBackgroundColor
-                                           : NSColor.quaternaryLabelColor.withAlphaComponent(0.08)).cgColor
+        layer?.backgroundColor = (isActive ? NSColor.labelColor.withAlphaComponent(0.13)
+                                           : NSColor.labelColor.withAlphaComponent(0.04)).cgColor
     }
 
     override func mouseDown(with event: NSEvent) { onSelect?() }

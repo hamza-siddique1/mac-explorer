@@ -7,6 +7,7 @@ final class WorkspaceViewController: NSViewController, NSMenuItemValidation, NST
     private var panes: [PaneViewController] = []
     private var clickMonitor: Any?
     private var focusObservation: NSKeyValueObservation?
+    private var zoomMonitor: Any?
     private let layoutControl = NSSegmentedControl()
     /// Outermost split first.
     private var splits: [NSSplitView] = []
@@ -80,6 +81,10 @@ final class WorkspaceViewController: NSViewController, NSMenuItemValidation, NST
             self?.clicked($0)
             return $0
         }
+        // "+" sits on different keys across keyboards, and Cmd is accepted as well as Ctrl.
+        zoomMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.zoom(with: event) == true ? nil : event
+        }
         focusObservation = window.observe(\.firstResponder) { [weak self] window, _ in
             guard let self, let focused = window.firstResponder as? NSView,
                   let index = self.panes.firstIndex(where: { focused.isDescendant(of: $0.view) }) else { return }
@@ -118,6 +123,19 @@ final class WorkspaceViewController: NSViewController, NSMenuItemValidation, NST
             pane.setHighlighted(panes.count > 1 && number == state.active)
         }
         activePane.updateWindowTitle()
+    }
+
+    private func zoom(with event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control])
+        guard event.window === view.window, view.window?.attachedSheet == nil,
+              modifiers == .control || modifiers == .command else { return false }
+        switch event.charactersIgnoringModifiers {
+        case "+", "=": activePane.zoomIn(nil)
+        case "-", "_": activePane.zoomOut(nil)
+        case "0": activePane.actualSize(nil)
+        default: return false
+        }
+        return true
     }
 
     private func clicked(_ event: NSEvent) {
@@ -164,9 +182,8 @@ final class WorkspaceViewController: NSViewController, NSMenuItemValidation, NST
         splits = []
         func split(_ children: [NSView], sideBySide: Bool) -> NSView {
             if children.count == 1 { return children[0] }
-            let split = NSSplitView()
+            let split = GapSplitView()
             split.isVertical = sideBySide
-            split.dividerStyle = .thin
             children.forEach(split.addArrangedSubview)
             self.splits.append(split)
             return split
@@ -181,12 +198,15 @@ final class WorkspaceViewController: NSViewController, NSMenuItemValidation, NST
                           split(Array(views.dropFirst(2)), sideBySide: true)], sideBySide: false)
         }
         root.translatesAutoresizingMaskIntoConstraints = false
+        let backdrop = GlassBackground()
+        backdrop.frame = view.bounds
+        view.addSubview(backdrop)
         view.addSubview(root)
         NSLayoutConstraint.activate([
-            root.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            root.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            root.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            root.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            root.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
+            root.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -8),
+            root.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
+            root.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
         ])
         // The inner splits of a grid were created first; list the outer one first.
         splits.reverse()

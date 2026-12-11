@@ -37,6 +37,13 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
     override func loadView() {
         view = NSView(frame: NSRect(x: 0, y: 0, width: 960, height: 620))
         addChild(list)
+        view.wantsLayer = true
+        view.layer?.cornerRadius = GlassCard.radius
+        view.layer?.cornerCurve = .continuous
+        view.layer?.masksToBounds = true
+        let card = GlassCard()
+        card.frame = view.bounds
+        view.addSubview(card)
 
         let toolbar = NSStackView(views: [backButton, forwardButton, upButton, addressBar])
         toolbar.spacing = 4
@@ -91,6 +98,7 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         addressBar.onEndEditing = { [weak self] in self?.focusList() }
 
         list.apply(tabs.active.sort)
+        list.apply(zoom: tabs.active.zoom)
         showCurrentFolder()
     }
 
@@ -157,6 +165,17 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
     @objc func toggleHiddenFiles(_ sender: Any?) {
         showHidden.toggle()
         reload()
+    }
+
+    @objc func zoomIn(_ sender: Any?) { setZoom(Zoom.step(tabs.active.zoom, by: 1)) }
+    @objc func zoomOut(_ sender: Any?) { setZoom(Zoom.step(tabs.active.zoom, by: -1)) }
+    @objc func actualSize(_ sender: Any?) { setZoom(1) }
+
+    /// Zoom belongs to the tab, not the pane.
+    private func setZoom(_ zoom: Double) {
+        tabs.active.zoom = zoom
+        list.apply(zoom: zoom)
+        updateStatus()
     }
 
     @objc func openFullDiskAccessSettings(_ sender: Any?) { FullDiskAccess.openSettings() }
@@ -241,6 +260,7 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         let selected = list.selectionCount
         var text = total == 1 ? "1 item" : "\(total) items"
         if selected > 0 { text += "   \(selected) selected" }
+        if tabs.active.zoom != 1 { text += "   Zoom \(Int((tabs.active.zoom * 100).rounded()))%" }
         status.stringValue = text
     }
 
@@ -248,6 +268,7 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)!
         let button = NSButton(image: image, target: self, action: action)
         button.bezelStyle = .texturedRounded
+        button.isBordered = false
         button.toolTip = label
         button.widthAnchor.constraint(equalToConstant: 30).isActive = true
         return button
@@ -257,8 +278,9 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
 /// A coloured frame that lets clicks through.
 private final class HighlightView: NSView {
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.controlAccentColor.setStroke()
-        let path = NSBezierPath(rect: bounds.insetBy(dx: 1, dy: 1))
+        NSColor.controlAccentColor.withAlphaComponent(0.85).setStroke()
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1),
+                                xRadius: GlassCard.radius - 1, yRadius: GlassCard.radius - 1)
         path.lineWidth = 2
         path.stroke()
     }

@@ -15,9 +15,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let workspace = main.workspace
         window = NSWindow(contentViewController: main)
         _ = workspace.view
-        window.title = "TH Explorer"
+        window.title = "Windows Explorer"
         window.delegate = self
-        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        // Let the frosted backdrop continue up behind the title bar.
+        window.titlebarAppearsTransparent = true
         window.toolbar = workspace.makeToolbar()
         window.toolbarStyle = .unifiedCompact
         window.setContentSize(NSSize(width: 1100, height: 660))
