@@ -15,7 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let workspace = main.workspace
         window = NSWindow(contentViewController: main)
         _ = workspace.view
-        window.title = "Windows Explorer"
+        window.title = "Mac Explorer"
         window.delegate = self
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         // Let the frosted backdrop continue up behind the title bar.

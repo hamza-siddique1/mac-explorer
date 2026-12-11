@@ -4,12 +4,12 @@ enum MainMenu {
     static func build() -> NSMenu {
         let main = NSMenu()
 
-        add(to: main, title: "Windows Explorer", items: [
-            item("About Windows Explorer", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+        add(to: main, title: "Mac Explorer", items: [
+            item("About Mac Explorer", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
             item("Full Disk Access…", #selector(PaneViewController.openFullDiskAccessSettings(_:))),
             .separator(),
-            item("Hide Windows Explorer", #selector(NSApplication.hide(_:)), "h"),
-            item("Quit Windows Explorer", #selector(NSApplication.terminate(_:)), "q"),
+            item("Hide Mac Explorer", #selector(NSApplication.hide(_:)), "h"),
+            item("Quit Mac Explorer", #selector(NSApplication.terminate(_:)), "q"),
         ])
         add(to: main, title: "File", items: ContextMenu.fileMenu())
         // Standard editing commands, so that text fields behave normally.

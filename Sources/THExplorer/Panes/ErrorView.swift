@@ -45,7 +45,7 @@ final class ErrorView: NSView {
     func show(_ error: Error) {
         let denied = FullDiskAccess.isPermissionError(error)
         message.stringValue = denied
-            ? "Windows Explorer does not have permission to open this folder.\n\nTurn on Full Disk Access for Windows Explorer in System Settings → Privacy & Security, then reopen the app. Some system folders stay protected even then."
+            ? "Mac Explorer does not have permission to open this folder.\n\nTurn on Full Disk Access for Mac Explorer in System Settings → Privacy & Security, then reopen the app. Some system folders stay protected even then."
             : error.localizedDescription
         button.isHidden = !denied
         isHidden = false
