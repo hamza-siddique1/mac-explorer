@@ -88,6 +88,13 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         list.onDrop = { [weak self] in self?.transfer($0, to: $1, mode: $2) }
         list.currentFolder = { [weak self] in self?.currentFolder }
         list.onOpen = { [weak self] in self?.open($0) }
+        list.showsHidden = { [weak self] in self?.showHidden ?? false }
+        list.onShow = { [weak self] folder, item in
+            guard let self else { return }
+            if folder.path != self.currentFolder.path { self.history.visit(folder) }
+            self.showCurrentFolder(selecting: [item])
+            self.focusList()
+        }
         list.onBack = { [weak self] in self?.goBack(nil) }
         list.onRefresh = { [weak self] in self?.refresh(nil) }
         list.onSelectionChange = { [weak self] in self?.updateStatus() }
@@ -175,6 +182,13 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         updateStatus()
     }
 
+    @objc func chooseSort(_ sender: NSMenuItem) {
+        guard let key = (sender.representedObject as? String).flatMap(SortKey.init(rawValue:)) else { return }
+        // Choosing the current order again reverses it.
+        let ascending = list.sort.key == key ? !list.sort.ascending : true
+        list.sortBy(FileSort(key: key, ascending: ascending))
+    }
+
     /// The button beside the address bar.
     private func viewButton() -> NSPopUpButton {
         let button = NSPopUpButton(frame: .zero, pullsDown: true)
@@ -189,6 +203,10 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
             item.target = self
             button.menu?.addItem(item)
         }
+        button.menu?.addItem(.separator())
+        let sortMenu = ContextMenu.sortMenu()
+        sortMenu.submenu?.items.forEach { $0.target = self }
+        button.menu?.addItem(sortMenu)
         button.widthAnchor.constraint(equalToConstant: 44).isActive = true
         return button
     }
@@ -211,6 +229,8 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         switch menuItem.action {
         case #selector(chooseViewMode(_:)):
             menuItem.state = ViewMode.allCases[menuItem.tag] == tabs.active.viewMode ? .on : .off
+        case #selector(chooseSort(_:)):
+            menuItem.state = menuItem.representedObject as? String == list.sort.key.rawValue ? .on : .off
         case #selector(goBack(_:)): return history.canGoBack
         case #selector(goForward(_:)): return history.canGoForward
         case #selector(goUp(_:)): return history.canGoUp || isEditingText

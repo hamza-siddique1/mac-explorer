@@ -31,14 +31,22 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     var itemCount: Int { items.count }
     var selectionCount: Int { selectedRows.count }
-    private var isDetails: Bool { viewMode == .details }
+    private var usesTable: Bool { viewMode == .details || isColumns }
+    private var isColumns: Bool { viewMode == .columns }
+    private let parentColumn = SideColumn()
+    private let previewColumn = SideColumn()
+    private var header: NSTableHeaderView?
+    private var nameWidth: CGFloat = 380
+    /// An item was clicked in a neighbouring column.
+    var onShow: ((_ folder: URL, _ item: URL) -> Void)?
+    var showsHidden: (() -> Bool)?
 
     private var selectedRows: IndexSet {
-        isDetails ? table.selectedRowIndexes : IndexSet(grid.selectionIndexPaths.map(\.item))
+        usesTable ? table.selectedRowIndexes : IndexSet(grid.selectionIndexPaths.map(\.item))
     }
 
     private func selectRows(_ rows: IndexSet) {
-        if isDetails {
+        if usesTable {
             table.selectRowIndexes(rows, byExtendingSelection: false)
         } else {
             grid.selectionIndexPaths = Set(rows.map { IndexPath(item: $0, section: 0) })
@@ -47,7 +55,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     private func reloadItems() {
-        if isDetails {
+        if usesTable {
             table.reloadData()
         } else {
             table.reloadData() // Emptied while hidden, see numberOfRows.
@@ -61,14 +69,83 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         cancelRename()
         let selected = Set(selectedItems.map(\.name))
         let hadFocus = view.window?.firstResponder === table || view.window?.firstResponder === grid
+        let wasColumns = isColumns
         viewMode = newMode
-        tableScroll.isHidden = !isDetails
-        gridScroll.isHidden = isDetails
+        if wasColumns != isColumns { configureColumns() }
+        tableScroll.isHidden = !usesTable
+        gridScroll.isHidden = usesTable
         updateGridLayout()
         reloadItems()
-        if !isDetails { grid.layoutSubtreeIfNeeded() }
+        if !usesTable { grid.layoutSubtreeIfNeeded() }
         select(names: selected)
+        updateSideColumns()
         if hadFocus { focus() }
+    }
+
+    /// The Columns view is the same table showing only names, between two side columns.
+    private func configureColumns() {
+        let name = table.tableColumns[0]
+        if isColumns {
+            nameWidth = name.width
+            header = table.headerView
+        }
+        table.tableColumns.dropFirst().forEach { $0.isHidden = isColumns }
+        table.headerView = isColumns ? nil : header
+        tableScroll.hasHorizontalScroller = !isColumns
+        if !isColumns { name.width = nameWidth }
+        layoutColumns()
+    }
+
+    private func layoutColumns() {
+        let bounds = view.bounds
+        parentColumn.isHidden = !isColumns
+        previewColumn.isHidden = !isColumns
+        gridScroll.frame = bounds
+        guard isColumns else {
+            tableScroll.frame = bounds
+            return
+        }
+        let width = (bounds.width / 3).rounded(.down)
+        parentColumn.frame = NSRect(x: 0, y: 0, width: width - 1, height: bounds.height)
+        tableScroll.frame = NSRect(x: width, y: 0, width: width - 1, height: bounds.height)
+        previewColumn.frame = NSRect(x: width * 2, y: 0, width: bounds.width - width * 2, height: bounds.height)
+        table.sizeLastColumnToFit()
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        layoutColumns()
+    }
+
+    private func updateSideColumns() {
+        updateParentColumn()
+        updatePreviewColumn()
+    }
+
+    private func updateParentColumn() {
+        guard isColumns else { return }
+        let current = currentFolder?()
+        let parent = current.flatMap { $0.path == "/" ? nil : $0.deletingLastPathComponent() }
+        parentColumn.show(parent, selected: current, includeHidden: showsHidden?() ?? false, sort: sort, zoom: zoom)
+    }
+
+    private func updatePreviewColumn() {
+        guard isColumns else { return }
+        let selected = selectedItems
+        let folder = selected.count == 1 && selected[0].isFolder ? selected[0].url : nil
+        previewColumn.show(folder, selected: nil, includeHidden: showsHidden?() ?? false, sort: sort, zoom: zoom)
+    }
+
+    private func heading(_ row: Int) -> String? {
+        isColumns && sort.key == .size && row < items.count ? SizeGroup.heading(at: row, in: items) : nil
+    }
+
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        tableView.rowHeight + (heading(row) == nil ? 0 : GroupRowView.headingHeight)
+    }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        isColumns ? GroupRowView(heading: heading(row)) : nil
     }
 
     private func updateGridLayout() {
@@ -151,17 +228,26 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         view = NSView()
         for scroll in [tableScroll, gridScroll] {
             scroll.drawsBackground = false
-            scroll.frame = view.bounds
-            scroll.autoresizingMask = [.width, .height]
             view.addSubview(scroll)
+        }
+        for column in [parentColumn, previewColumn] {
+            column.isHidden = true
+            column.icon = { [weak self] in self?.icon(for: $0) ?? NSImage() }
+            column.onClick = { [weak self] in self?.onShow?($0, $1) }
+            view.addSubview(column)
         }
     }
 
-    func focus() { view.window?.makeFirstResponder(isDetails ? table : grid) }
+    func focus() { view.window?.makeFirstResponder(usesTable ? table : grid) }
 
     /// Switches to another tab's sort order, including the arrow in the header.
     func apply(_ newSort: FileSort) {
         sort = newSort
+        table.sortDescriptors = [NSSortDescriptor(key: newSort.key.rawValue, ascending: newSort.ascending)]
+    }
+
+    /// Sorts from a menu, for views without column headers.
+    func sortBy(_ newSort: FileSort) {
         table.sortDescriptors = [NSSortDescriptor(key: newSort.key.rawValue, ascending: newSort.ascending)]
     }
 
@@ -185,6 +271,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         let selected = Set(selectedItems.map(\.name))
         reloadItems()
         select(names: selected)
+        updateSideColumns()
     }
 
     func clear() {
@@ -192,6 +279,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         cancelRename()
         items = []
         reloadItems()
+        updatePreviewColumn()
     }
 
     /// Replaces the listing, keeping the selection by file name across refreshes.
@@ -206,6 +294,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         items = usedSort == sort ? newItems : sort.sorted(newItems)
         reloadItems()
         select(names: selected)
+        updateSideColumns()
         if !selecting.isEmpty, let first = selectedRows.first { scrollTo(first) }
     }
 
@@ -219,7 +308,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     private func scrollTo(_ row: Int) {
-        if isDetails {
+        if usesTable {
             table.scrollRowToVisible(row)
         } else {
             grid.layoutSubtreeIfNeeded()
@@ -253,6 +342,15 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
                              : #selector(WorkspaceViewController.focusPreviousPane(_:)), to: nil, from: self)
             return true
         }
+        // Arrow keys carry extra flags, but none of the four checked here.
+        if isColumns, modifiers.isEmpty, event.keyCode == 124 { // Right: into the folder
+            if selectedItems.count == 1, selectedItems[0].isFolder { onOpen?(selectedItems) }
+            return true
+        }
+        if isColumns, modifiers.isEmpty, event.keyCode == 123 { // Left: up
+            NSApp.sendAction(#selector(PaneViewController.goUp(_:)), to: nil, from: self)
+            return true
+        }
         guard modifiers.isEmpty else { return false }
         switch event.keyCode {
         case 36, 76: // Return, keypad Enter
@@ -273,7 +371,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         guard renaming == nil, selectedRows.count == 1, let row = selectedRows.first, row < items.count else { return }
         scrollTo(row)
         let label: NSTextField?
-        if isDetails {
+        if usesTable {
             let column = table.column(withIdentifier: .init(SortKey.name.rawValue))
             label = (table.view(atColumn: column, row: row, makeIfNecessary: true) as? FileCell)?.label
         } else {
@@ -410,7 +508,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     @objc private func refreshCutMarks() {
         guard renaming == nil else { return }
-        if !isDetails {
+        if !usesTable {
             for case let cell as FileGridItem in grid.visibleItems() {
                 if let row = grid.indexPath(for: cell)?.item, row < items.count {
                     cell.view.alphaValue = opacity(of: items[row])
@@ -431,7 +529,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     // MARK: Icons and list
 
     func collectionView(_ collectionView: NSCollectionView, numberOfItemsInSection section: Int) -> Int {
-        isDetails ? 0 : items.count
+        usesTable ? 0 : items.count
     }
 
     func collectionView(_ collectionView: NSCollectionView,
@@ -470,7 +568,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     // MARK: Table
 
-    func numberOfRows(in tableView: NSTableView) -> Int { isDetails ? items.count : 0 }
+    func numberOfRows(in tableView: NSTableView) -> Int { usesTable ? items.count : 0 }
 
     func tableView(_ tableView: NSTableView, sortDescriptorsDidChange old: [NSSortDescriptor]) {
         guard let descriptor = tableView.sortDescriptors.first,
@@ -478,11 +576,15 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         let selected = Set(selectedItems.map(\.name))
         sort = FileSort(key: key, ascending: descriptor.ascending)
         items = sort.sorted(items)
-        table.reloadData()
+        reloadItems()
         select(names: selected)
+        updateSideColumns()
     }
 
-    func tableViewSelectionDidChange(_ notification: Notification) { onSelectionChange?() }
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        updatePreviewColumn()
+        onSelectionChange?()
+    }
 
     func tableView(_ tableView: NSTableView, typeSelectStringFor column: NSTableColumn?, row: Int) -> String? {
         column?.identifier.rawValue == SortKey.name.rawValue ? items[row].name : nil
@@ -506,6 +608,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         cell.label.textColor = key == .name ? .labelColor : .secondaryLabelColor
         cell.imageView?.image = key == .name ? icon(for: item) : nil
         cell.alphaValue = opacity(of: item)
+        cell.topInset = heading(row) == nil ? 0 : GroupRowView.headingHeight
+        cell.showsChevron = isColumns && item.isFolder
         return cell
     }
 

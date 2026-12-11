@@ -21,6 +21,22 @@ final class FileTableView: NSTableView {
 final class FileCell: NSTableCellView {
     let label = NSTextField(labelWithString: "")
     private var iconSize: [NSLayoutConstraint] = []
+    private var vertical: [NSLayoutConstraint] = []
+    private let chevron = NSImageView()
+    private var labelEnd: NSLayoutConstraint!
+
+    /// Space taken by a group heading above the file.
+    var topInset: CGFloat = 0 {
+        didSet { vertical.forEach { $0.constant = topInset / 2 } }
+    }
+
+    /// Marks folders in the Columns view.
+    var showsChevron = false {
+        didSet {
+            chevron.isHidden = !showsChevron
+            labelEnd.constant = showsChevron ? -18 : -2
+        }
+    }
 
     func apply(zoom: Double) {
         label.font = .systemFont(ofSize: NSFont.systemFontSize * zoom)
@@ -44,16 +60,25 @@ final class FileCell: NSTableCellView {
             icon.imageScaling = .scaleProportionallyUpOrDown
             iconSize = [icon.widthAnchor.constraint(equalToConstant: 16),
                         icon.heightAnchor.constraint(equalToConstant: 16)]
+            vertical.append(icon.centerYAnchor.constraint(equalTo: centerYAnchor))
             NSLayoutConstraint.activate(iconSize + [
                 icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
-                icon.centerYAnchor.constraint(equalTo: centerYAnchor),
             ])
             leading = icon.trailingAnchor
         }
-        NSLayoutConstraint.activate([
+        chevron.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
+        chevron.contentTintColor = .tertiaryLabelColor
+        chevron.isHidden = true
+        chevron.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(chevron)
+        labelEnd = label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2)
+        vertical.append(label.centerYAnchor.constraint(equalTo: centerYAnchor))
+        vertical.append(chevron.centerYAnchor.constraint(equalTo: centerYAnchor))
+        NSLayoutConstraint.activate(vertical + [
             label.leadingAnchor.constraint(equalTo: leading, constant: 4),
-            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
-            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            labelEnd,
+            chevron.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            chevron.widthAnchor.constraint(equalToConstant: 8),
         ])
     }
 

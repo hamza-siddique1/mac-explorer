@@ -33,7 +33,8 @@ native app with a frosted glass design.
 - Sidebar with drives and your favourite folders
 
 ### Views
-- Extra large, large, medium and small icons, list and details
+- Extra large, large, medium and small icons, list, details and Finder-style columns
+- Columns view groups files by size when sorted by size
 - Previews for pictures, PDFs and other documents in the larger icon views
 - Sort by name, date modified, type or size, with folders always first
 - Separate zoom level for every tab
@@ -130,7 +131,7 @@ SIGN_IDENTITY="Your Certificate Name" scripts/build-app.sh
 
 | Shortcut | Action |
 |---|---|
-| `⌃⇧1` to `⌃⇧6` | Extra large, large, medium, small icons, list, details |
+| `⌃⇧1` to `⌃⇧7` | Extra large, large, medium, small icons, list, details, columns |
 | `⌃+` / `⌃−` (or `⌘`) | Zoom the current tab in or out |
 | `⌃0` | Normal size |
 | `⇧⌘.` | Show hidden files |

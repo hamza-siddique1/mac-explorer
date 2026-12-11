@@ -36,6 +36,7 @@ enum ContextMenu {
             item("Copy Path", #selector(P.copyPath(_:))),
             item("Open in Terminal", #selector(P.openInTerminal(_:))),
             viewSubmenu(),
+            sortMenu(),
             item("Refresh", #selector(P.refresh(_:))),
             item("Add This Folder to Favourites", #selector(P.addToFavorites(_:))),
         ]
@@ -109,6 +110,18 @@ enum ContextMenu {
             item.tag = number
             return item
         }
+    }
+
+    static func sortMenu() -> NSMenuItem {
+        let menu = NSMenu(title: "Sort By")
+        for (key, title) in [(SortKey.name, "Name"), (.modified, "Date Modified"), (.type, "Type"), (.size, "Size")] {
+            let choice = item(title, #selector(P.chooseSort(_:)))
+            choice.representedObject = key.rawValue
+            menu.addItem(choice)
+        }
+        let holder = NSMenuItem(title: "Sort By", action: nil, keyEquivalent: "")
+        holder.submenu = menu
+        return holder
     }
 
     private static func viewSubmenu() -> NSMenuItem {

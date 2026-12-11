@@ -1,6 +1,6 @@
 /// How a tab shows its files, as in Explorer's View menu.
 public enum ViewMode: String, CaseIterable, Sendable {
-    case extraLargeIcons, largeIcons, mediumIcons, smallIcons, list, details
+    case extraLargeIcons, largeIcons, mediumIcons, smallIcons, list, details, columns
 
     public var title: String {
         switch self {
@@ -10,6 +10,7 @@ public enum ViewMode: String, CaseIterable, Sendable {
         case .smallIcons: return "Small Icons"
         case .list: return "List"
         case .details: return "Details"
+        case .columns: return "Columns"
         }
     }
 
@@ -19,7 +20,7 @@ public enum ViewMode: String, CaseIterable, Sendable {
         case .extraLargeIcons: return 192
         case .largeIcons: return 96
         case .mediumIcons: return 48
-        case .smallIcons, .list, .details: return 16
+        case .smallIcons, .list, .details, .columns: return 16
         }
     }
 
