@@ -88,6 +88,9 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         list.onDrop = { [weak self] in self?.transfer($0, to: $1, mode: $2) }
         list.currentFolder = { [weak self] in self?.currentFolder }
         list.onOpen = { [weak self] in self?.open($0) }
+        list.folderMenu = { [weak self] folder in
+            self.map { ContextMenu.items(inside: folder, target: $0) } ?? []
+        }
         list.showsHidden = { [weak self] in self?.showHidden ?? false }
         list.onShow = { [weak self] folder, item in
             guard let self else { return }

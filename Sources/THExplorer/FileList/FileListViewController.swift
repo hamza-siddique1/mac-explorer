@@ -40,6 +40,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     /// An item was clicked in a neighbouring column.
     var onShow: ((_ folder: URL, _ item: URL) -> Void)?
     var showsHidden: (() -> Bool)?
+    var folderMenu: ((URL) -> [NSMenuItem])?
 
     private var selectedRows: IndexSet {
         usesTable ? table.selectedRowIndexes : IndexSet(grid.selectionIndexPaths.map(\.item))
@@ -234,6 +235,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             column.isHidden = true
             column.icon = { [weak self] in self?.icon(for: $0) ?? NSImage() }
             column.onClick = { [weak self] in self?.onShow?($0, $1) }
+            column.menuItems = { [weak self] in self?.folderMenu?($0) ?? [] }
             view.addSubview(column)
         }
     }

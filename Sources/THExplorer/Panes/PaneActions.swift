@@ -113,6 +113,13 @@ extension PaneViewController {
         folders.forEach(FavoritesModel.shared.add)
     }
 
+    /// Opens the folder, so you can see the result, then runs the command there.
+    @objc func runInFolder(_ sender: NSMenuItem) {
+        guard let command = sender.representedObject as? FolderCommand, !operations.isBusy else { return }
+        if command.folder.path != currentFolder.path { navigate(to: command.folder) }
+        perform(command.action, with: nil)
+    }
+
     @objc func chooseFolderColor(_ sender: NSMenuItem) {
         let color = (sender.representedObject as? String).flatMap(FolderColor.init(rawValue:))
         FolderColorsModel.shared.set(color, for: list.selectedItems.filter(\.isFolder).map(\.url))
@@ -157,4 +164,10 @@ extension PaneViewController {
             return nil
         }
     }
+}
+
+/// A menu command aimed at a folder other than the one being shown.
+struct FolderCommand {
+    let folder: URL
+    let action: Selector
 }

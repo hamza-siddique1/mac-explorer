@@ -42,6 +42,32 @@ enum ContextMenu {
         ]
     }
 
+    /// For a folder shown in a side column.
+    static func items(inside folder: URL, target: PaneViewController) -> [NSMenuItem] {
+        func entry(_ title: String, _ action: Selector) -> NSMenuItem {
+            let entry = item(title, #selector(P.runInFolder(_:)))
+            entry.target = target
+            entry.representedObject = FolderCommand(folder: folder, action: action)
+            return entry
+        }
+        let heading = NSMenuItem(title: "In “\(folder.lastPathComponent)”", action: nil, keyEquivalent: "")
+        heading.isEnabled = false
+        var items = [
+            heading,
+            entry("New Folder", #selector(P.newFolder(_:))),
+            entry("New Blank File", #selector(P.newBlankFile(_:))),
+            entry("New Text File (.txt)", #selector(P.newTextFile(_:))),
+            entry("New PHP File (.php)", #selector(P.newPHPFile(_:))),
+            entry("New HTML File (.html)", #selector(P.newHTMLFile(_:))),
+            .separator(),
+        ]
+        if !FileClipboard.shared.urls.isEmpty { items.append(entry("Paste", #selector(P.paste(_:)))) }
+        return items + [
+            entry("Copy Path", #selector(P.copyPath(_:))),
+            entry("Open in Terminal", #selector(P.openInTerminal(_:))),
+        ]
+    }
+
     /// Delete shortcuts are handled by the file list, so that text fields keep those keys.
     static func fileMenu() -> [NSMenuItem] {
         let folder = item("New Folder", #selector(P.newFolder(_:)))
