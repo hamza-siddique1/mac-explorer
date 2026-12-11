@@ -6,8 +6,10 @@ public struct TabState: Equatable, Sendable {
     public var sort: FileSort
     public var selection: [URL] = []
     public var zoom: Double
+    public var viewMode: ViewMode
 
-    public init(folder: URL, sort: FileSort = FileSort(), zoom: Double = 1) {
+    public init(folder: URL, sort: FileSort = FileSort(), zoom: Double = 1, viewMode: ViewMode = .details) {
+        self.viewMode = viewMode
         self.zoom = zoom
         history = NavigationHistory(folder)
         self.sort = sort

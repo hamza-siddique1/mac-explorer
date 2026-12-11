@@ -45,7 +45,7 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         card.frame = view.bounds
         view.addSubview(card)
 
-        let toolbar = NSStackView(views: [backButton, forwardButton, upButton, addressBar])
+        let toolbar = NSStackView(views: [backButton, forwardButton, upButton, addressBar, viewButton()])
         toolbar.spacing = 4
         toolbar.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
         status.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
@@ -99,6 +99,7 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
 
         list.apply(tabs.active.sort)
         list.apply(zoom: tabs.active.zoom)
+        list.apply(viewMode: tabs.active.viewMode)
         showCurrentFolder()
     }
 
@@ -167,6 +168,31 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         reload()
     }
 
+    @objc func chooseViewMode(_ sender: NSMenuItem) {
+        let mode = ViewMode.allCases[sender.tag]
+        tabs.active.viewMode = mode
+        list.apply(viewMode: mode)
+        updateStatus()
+    }
+
+    /// The button beside the address bar.
+    private func viewButton() -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: true)
+        button.isBordered = false
+        button.toolTip = "Change view"
+        button.refusesFirstResponder = true
+        // A pull-down shows its first item as the button itself.
+        let face = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        face.image = NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: "View")
+        button.menu?.addItem(face)
+        for item in ContextMenu.viewModeItems() {
+            item.target = self
+            button.menu?.addItem(item)
+        }
+        button.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        return button
+    }
+
     @objc func zoomIn(_ sender: Any?) { setZoom(Zoom.step(tabs.active.zoom, by: 1)) }
     @objc func zoomOut(_ sender: Any?) { setZoom(Zoom.step(tabs.active.zoom, by: -1)) }
     @objc func actualSize(_ sender: Any?) { setZoom(1) }
@@ -183,6 +209,8 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if let valid = validateFileAction(menuItem) { return valid }
         switch menuItem.action {
+        case #selector(chooseViewMode(_:)):
+            menuItem.state = ViewMode.allCases[menuItem.tag] == tabs.active.viewMode ? .on : .off
         case #selector(goBack(_:)): return history.canGoBack
         case #selector(goForward(_:)): return history.canGoForward
         case #selector(goUp(_:)): return history.canGoUp || isEditingText

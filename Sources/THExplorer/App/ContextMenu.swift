@@ -34,6 +34,7 @@ enum ContextMenu {
             newMenu(),
             item("Copy Path", #selector(P.copyPath(_:))),
             item("Open in Terminal", #selector(P.openInTerminal(_:))),
+            viewSubmenu(),
             item("Refresh", #selector(P.refresh(_:))),
             item("Add This Folder to Favourites", #selector(P.addToFavorites(_:))),
         ]
@@ -80,6 +81,23 @@ enum ContextMenu {
         let holder = NSMenuItem(title: "New", action: nil, keyEquivalent: "")
         holder.submenu = menu
         return holder
+    }
+
+    static func viewModeItems() -> [NSMenuItem] {
+        ViewMode.allCases.enumerated().map { number, mode in
+            let item = NSMenuItem(title: mode.title, action: #selector(PaneViewController.chooseViewMode(_:)),
+                                  keyEquivalent: "\(number + 1)")
+            item.keyEquivalentModifierMask = [.control, .shift]
+            item.tag = number
+            return item
+        }
+    }
+
+    private static func viewSubmenu() -> NSMenuItem {
+        let parent = NSMenuItem(title: "View", action: nil, keyEquivalent: "")
+        parent.submenu = NSMenu(title: "View")
+        viewModeItems().forEach { parent.submenu?.addItem($0) }
+        return parent
     }
 
     private static func item(_ title: String, _ action: Selector) -> NSMenuItem {

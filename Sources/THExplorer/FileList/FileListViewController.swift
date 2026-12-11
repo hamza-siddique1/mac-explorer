@@ -3,7 +3,8 @@ import ExplorerCore
 
 /// The details view.
 final class FileListViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
-                                    NSTextFieldDelegate, NSMenuDelegate {
+                                    NSTextFieldDelegate, NSMenuDelegate,
+                                    NSCollectionViewDataSource, NSCollectionViewDelegate {
     var onOpen: (([FileItem]) -> Void)?
     var onBack: (() -> Void)?
     var onRefresh: (() -> Void)?
@@ -21,10 +22,63 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     private(set) var zoom = 1.0
     private var items: [FileItem] = []
     private let table = FileTableView()
+    private(set) var viewMode = ViewMode.details
+    private let grid = FileGridView()
+    private let gridLayout = NSCollectionViewFlowLayout()
+    private let tableScroll = NSScrollView()
+    private let gridScroll = NSScrollView()
     private let icons = NSCache<NSString, NSImage>()
 
     var itemCount: Int { items.count }
-    var selectionCount: Int { table.numberOfSelectedRows }
+    var selectionCount: Int { selectedRows.count }
+    private var isDetails: Bool { viewMode == .details }
+
+    private var selectedRows: IndexSet {
+        isDetails ? table.selectedRowIndexes : IndexSet(grid.selectionIndexPaths.map(\.item))
+    }
+
+    private func selectRows(_ rows: IndexSet) {
+        if isDetails {
+            table.selectRowIndexes(rows, byExtendingSelection: false)
+        } else {
+            grid.selectionIndexPaths = Set(rows.map { IndexPath(item: $0, section: 0) })
+            onSelectionChange?()
+        }
+    }
+
+    private func reloadItems() {
+        if isDetails {
+            table.reloadData()
+        } else {
+            table.reloadData() // Emptied while hidden, see numberOfRows.
+            grid.reloadData()
+        }
+    }
+
+    /// Switches between details, list and icons, keeping the selection.
+    func apply(viewMode newMode: ViewMode) {
+        guard newMode != viewMode else { return }
+        cancelRename()
+        let selected = Set(selectedItems.map(\.name))
+        let hadFocus = view.window?.firstResponder === table || view.window?.firstResponder === grid
+        viewMode = newMode
+        tableScroll.isHidden = !isDetails
+        gridScroll.isHidden = isDetails
+        updateGridLayout()
+        reloadItems()
+        if !isDetails { grid.layoutSubtreeIfNeeded() }
+        select(names: selected)
+        if hadFocus { focus() }
+    }
+
+    private func updateGridLayout() {
+        gridLayout.itemSize = FileGridItem.size(for: viewMode, zoom: zoom)
+        // The list fills each column from top to bottom, as in Explorer.
+        gridLayout.scrollDirection = viewMode == .list ? .horizontal : .vertical
+        gridScroll.hasHorizontalScroller = viewMode == .list
+        gridScroll.hasVerticalScroller = viewMode != .list
+        gridLayout.invalidateLayout()
+    }
 
     override func loadView() {
         let columns: [(SortKey, String, CGFloat, CGFloat)] = [
@@ -63,15 +117,44 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         NotificationCenter.default.addObserver(self, selector: #selector(refreshCutMarks),
                                                name: NSApplication.didBecomeActiveNotification, object: nil)
 
-        let scroll = NSScrollView()
-        scroll.documentView = table
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.hasHorizontalScroller = true
-        view = scroll
+        tableScroll.documentView = table
+        tableScroll.hasVerticalScroller = true
+        tableScroll.hasHorizontalScroller = true
+
+        gridLayout.minimumInteritemSpacing = 4
+        gridLayout.minimumLineSpacing = 4
+        gridLayout.sectionInset = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
+        grid.collectionViewLayout = gridLayout
+        grid.register(FileGridItem.self, forItemWithIdentifier: FileGridItem.identifier)
+        grid.isSelectable = true
+        grid.allowsMultipleSelection = true
+        grid.allowsEmptySelection = true
+        grid.backgroundColors = [.clear]
+        grid.dataSource = self
+        grid.delegate = self
+        grid.onKey = { [weak self] in self?.handle($0) ?? false }
+        grid.onDoubleClick = { [weak self] in self?.open(row: $0) }
+        grid.onContextMenu = { [weak self] index in
+            let menu = NSMenu()
+            self?.fill(menu, clicked: index ?? -1)
+            return menu
+        }
+        grid.registerForDraggedTypes([.fileURL])
+        grid.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
+        grid.setDraggingSourceOperationMask([.copy, .move], forLocal: false)
+        gridScroll.documentView = grid
+        gridScroll.isHidden = true
+
+        view = NSView()
+        for scroll in [tableScroll, gridScroll] {
+            scroll.drawsBackground = false
+            scroll.frame = view.bounds
+            scroll.autoresizingMask = [.width, .height]
+            view.addSubview(scroll)
+        }
     }
 
-    func focus() { view.window?.makeFirstResponder(table) }
+    func focus() { view.window?.makeFirstResponder(isDetails ? table : grid) }
 
     /// Switches to another tab's sort order, including the arrow in the header.
     func apply(_ newSort: FileSort) {
@@ -95,8 +178,9 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         }
         let name = table.tableColumns[0]
         name.width = max(name.minWidth, name.width - added)
+        updateGridLayout()
         let selected = Set(selectedItems.map(\.name))
-        table.reloadData()
+        reloadItems()
         select(names: selected)
     }
 
@@ -104,7 +188,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         deferredListing = nil
         cancelRename()
         items = []
-        table.reloadData()
+        reloadItems()
     }
 
     /// Replaces the listing, keeping the selection by file name across refreshes.
@@ -117,22 +201,32 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         if !selecting.isEmpty { selected = Set(selecting.map(\.lastPathComponent)) }
         // The sort may have changed while the folder was loading.
         items = usedSort == sort ? newItems : sort.sorted(newItems)
-        table.reloadData()
+        reloadItems()
         select(names: selected)
-        if !selecting.isEmpty, table.selectedRow >= 0 { table.scrollRowToVisible(table.selectedRow) }
+        if !selecting.isEmpty, let first = selectedRows.first { scrollTo(first) }
     }
 
     var selectedItems: [FileItem] {
-        table.selectedRowIndexes.compactMap { $0 < items.count ? items[$0] : nil }
+        selectedRows.compactMap { $0 < items.count ? items[$0] : nil }
     }
 
     private func select(names: Set<String>) {
         let rows = IndexSet(items.indices.filter { names.contains(items[$0].name) })
-        table.selectRowIndexes(rows, byExtendingSelection: false)
+        selectRows(rows)
     }
 
-    @objc private func doubleClicked() {
-        let row = table.clickedRow
+    private func scrollTo(_ row: Int) {
+        if isDetails {
+            table.scrollRowToVisible(row)
+        } else {
+            grid.layoutSubtreeIfNeeded()
+            grid.scrollToItems(at: [IndexPath(item: row, section: 0)], scrollPosition: .nearestHorizontalEdge.union(.nearestVerticalEdge))
+        }
+    }
+
+    @objc private func doubleClicked() { open(row: table.clickedRow) }
+
+    private func open(row: Int) {
         if row >= 0, row < items.count { onOpen?([items[row]]) }
     }
 
@@ -173,13 +267,17 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     // MARK: Rename
 
     func beginRename() {
-        let row = table.selectedRow
-        let column = table.column(withIdentifier: .init(SortKey.name.rawValue))
-        guard renaming == nil, table.numberOfSelectedRows == 1, row >= 0, row < items.count else { return }
-        table.scrollRowToVisible(row)
-        guard let cell = table.view(atColumn: column, row: row, makeIfNecessary: true) as? FileCell else { return }
+        guard renaming == nil, selectedRows.count == 1, let row = selectedRows.first, row < items.count else { return }
+        scrollTo(row)
+        let label: NSTextField?
+        if isDetails {
+            let column = table.column(withIdentifier: .init(SortKey.name.rawValue))
+            label = (table.view(atColumn: column, row: row, makeIfNecessary: true) as? FileCell)?.label
+        } else {
+            label = (grid.item(at: IndexPath(item: row, section: 0)) as? FileGridItem)?.label
+        }
+        guard let field = label else { return }
         let item = items[row]
-        let field = cell.label
         renaming = (item, field)
         field.isEditable = true
         field.delegate = self
@@ -249,6 +347,28 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         return true
     }
 
+    func collectionView(_ collectionView: NSCollectionView,
+                        pasteboardWriterForItemAt indexPath: IndexPath) -> NSPasteboardWriting? {
+        indexPath.item < items.count ? items[indexPath.item].url as NSURL : nil
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, validateDrop info: NSDraggingInfo,
+                        proposedIndexPath: AutoreleasingUnsafeMutablePointer<NSIndexPath>,
+                        dropOperation: UnsafeMutablePointer<NSCollectionView.DropOperation>) -> NSDragOperation {
+        let row = proposedIndexPath.pointee.item
+        let onFolder = dropOperation.pointee == .on && row < items.count && items[row].isFolder
+        if !onFolder { dropOperation.pointee = .before }
+        guard let drop = drop(info, row: onFolder ? row : -1) else { return [] }
+        return drop.mode == .move ? .move : .copy
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, acceptDrop info: NSDraggingInfo,
+                        indexPath: IndexPath, dropOperation: NSCollectionView.DropOperation) -> Bool {
+        guard let drop = drop(info, row: dropOperation == .on ? indexPath.item : -1) else { return false }
+        DispatchQueue.main.async { self.onDrop?(drop.sources, drop.folder, drop.mode) }
+        return true
+    }
+
     private func drop(_ info: NSDraggingInfo, row: Int) -> (sources: [URL], folder: URL, mode: TransferMode)? {
         let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
         guard !OperationController.shared.isBusy,
@@ -264,13 +384,14 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     // MARK: Context menu
 
-    func menuNeedsUpdate(_ menu: NSMenu) {
+    func menuNeedsUpdate(_ menu: NSMenu) { fill(menu, clicked: table.clickedRow) }
+
+    private func fill(_ menu: NSMenu, clicked row: Int) {
         // Right-clicking outside the selection moves it, as in Explorer.
-        let row = table.clickedRow
         if row < 0 {
-            table.deselectAll(nil)
-        } else if !table.selectedRowIndexes.contains(row) {
-            table.selectRowIndexes([row], byExtendingSelection: false)
+            selectRows([])
+        } else if !selectedRows.contains(row) {
+            selectRows([row])
         }
         focus()
         menu.removeAllItems()
@@ -278,15 +399,68 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     @objc private func refreshCutMarks() {
+        guard renaming == nil else { return }
+        if !isDetails {
+            for case let cell as FileGridItem in grid.visibleItems() {
+                if let row = grid.indexPath(for: cell)?.item, row < items.count {
+                    cell.view.alphaValue = opacity(of: items[row])
+                }
+            }
+            return
+        }
         let rows = table.rows(in: table.visibleRect)
-        guard renaming == nil, rows.length > 0 else { return }
+        guard rows.length > 0 else { return }
         table.reloadData(forRowIndexes: IndexSet(integersIn: rows.location..<(rows.location + rows.length)),
                          columnIndexes: IndexSet(integersIn: 0..<table.numberOfColumns))
     }
 
+    private func opacity(of item: FileItem) -> CGFloat {
+        FileClipboard.shared.isCut(item.url) ? 0.4 : item.isHidden ? 0.55 : 1
+    }
+
+    // MARK: Icons and list
+
+    func collectionView(_ collectionView: NSCollectionView, numberOfItemsInSection section: Int) -> Int {
+        isDetails ? 0 : items.count
+    }
+
+    func collectionView(_ collectionView: NSCollectionView,
+                        itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
+        let cell = collectionView.makeItem(withIdentifier: FileGridItem.identifier, for: indexPath)
+        guard let cell = cell as? FileGridItem, indexPath.item < items.count else { return cell }
+        let item = items[indexPath.item]
+        cell.arrange(for: viewMode, zoom: zoom)
+        cell.label.stringValue = item.name
+        cell.view.toolTip = item.name
+        cell.view.alphaValue = opacity(of: item)
+        cell.icon.image = icon(for: item)
+        cell.previewKey = nil
+        if viewMode.showsPreviews && !item.isFolder {
+            let size = CGFloat(viewMode.iconSize * zoom)
+            let key = Thumbnails.shared.key(for: item, size: size)
+            cell.previewKey = key
+            if let preview = Thumbnails.shared.cached(key) {
+                cell.icon.image = preview
+            } else {
+                Thumbnails.shared.load(item.url, size: size, key: key) { [weak cell] preview in
+                    if cell?.previewKey == key { cell?.icon.image = preview }
+                }
+            }
+        }
+        return cell
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
+        onSelectionChange?()
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, didDeselectItemsAt indexPaths: Set<IndexPath>) {
+        onSelectionChange?()
+    }
+
     // MARK: Table
 
-    func numberOfRows(in tableView: NSTableView) -> Int { items.count }
+    func numberOfRows(in tableView: NSTableView) -> Int { isDetails ? items.count : 0 }
 
     func tableView(_ tableView: NSTableView, sortDescriptorsDidChange old: [NSSortDescriptor]) {
         guard let descriptor = tableView.sortDescriptors.first,
@@ -321,7 +495,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         cell.label.alignment = key == .size ? .right : .natural
         cell.label.textColor = key == .name ? .labelColor : .secondaryLabelColor
         cell.imageView?.image = key == .name ? icon(for: item) : nil
-        cell.alphaValue = FileClipboard.shared.isCut(item.url) ? 0.4 : item.isHidden ? 0.55 : 1
+        cell.alphaValue = opacity(of: item)
         return cell
     }
 

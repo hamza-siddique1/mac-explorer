@@ -22,7 +22,7 @@ enum MainMenu {
             item("Paste", #selector(NSText.paste(_:)), "v"),
             item("Select All", #selector(NSText.selectAll(_:)), "a"),
         ])
-        add(to: main, title: "View", items: WorkspaceViewController.layoutMenuItems() + [
+        add(to: main, title: "View", items: WorkspaceViewController.layoutMenuItems() + [.separator()] + ContextMenu.viewModeItems() + [
             .separator(),
             item("Show Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .option]),
             item("Show Hidden Files", #selector(PaneViewController.toggleHiddenFiles(_:)), "."  , [.command, .shift]),

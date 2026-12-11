@@ -57,6 +57,7 @@ SIGN_IDENTITY="Your Certificate Name" scripts/build-app.sh
 | Option+Cmd+S | Show or hide the sidebar |
 | Ctrl + / Ctrl − (or Cmd) | Zoom the current tab in or out |
 | Ctrl+0 | Normal size |
+| Ctrl+Shift+1 to 6 | Extra large, large, medium, small icons, list, details |
 
 F2 and F5 need the Fn key on most Mac keyboards. While you are typing in a field, the keys
 above edit the text as usual.
@@ -97,4 +98,4 @@ If a saved folder no longer exists, its nearest parent opens instead.
 
 ## Not in version 1
 
-Search with filters, zip/unzip, preview pane, thumbnail view.
+Search with filters, zip/unzip, preview pane.

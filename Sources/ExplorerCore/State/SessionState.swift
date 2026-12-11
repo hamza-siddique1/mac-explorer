@@ -6,11 +6,13 @@ public struct SessionState: Codable, Equatable, Sendable {
         public var path: String
         /// Missing in sessions saved by earlier versions.
         public var zoom: Double?
+        public var view: String?
         public var sortKey: String
         public var ascending: Bool
 
         public init(_ tab: TabState) {
             zoom = tab.zoom
+            view = tab.viewMode.rawValue
             path = tab.history.current.path
             sortKey = tab.sort.key.rawValue
             ascending = tab.sort.ascending
@@ -19,7 +21,8 @@ public struct SessionState: Codable, Equatable, Sendable {
         public var state: TabState {
             TabState(folder: SessionState.existingFolder(path),
                      sort: FileSort(key: SortKey(rawValue: sortKey) ?? .name, ascending: ascending),
-                     zoom: Zoom.step(zoom ?? 1, by: 0))
+                     zoom: Zoom.step(zoom ?? 1, by: 0),
+                     viewMode: view.flatMap(ViewMode.init(rawValue:)) ?? .details)
         }
     }
 
