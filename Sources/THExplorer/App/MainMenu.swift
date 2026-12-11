@@ -11,6 +11,7 @@ enum MainMenu {
             item("Hide TH Explorer", #selector(NSApplication.hide(_:)), "h"),
             item("Quit TH Explorer", #selector(NSApplication.terminate(_:)), "q"),
         ])
+        add(to: main, title: "File", items: ContextMenu.fileMenu())
         // Standard editing commands, so that text fields behave normally.
         add(to: main, title: "Edit", items: [
             item("Undo", Selector(("undo:")), "z"),

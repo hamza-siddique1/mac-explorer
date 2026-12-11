@@ -5,6 +5,14 @@ import AppKit
 final class FileTableView: NSTableView {
     var onKey: ((NSEvent) -> Bool)?
 
+    /// Command shortcuts such as Cmd+Delete, only while the list itself has focus.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if window?.firstResponder === self, event.modifierFlags.contains(.command), onKey?(event) == true {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override func keyDown(with event: NSEvent) {
         if onKey?(event) != true { super.keyDown(with: event) }
     }

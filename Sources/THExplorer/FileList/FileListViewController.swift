@@ -2,11 +2,18 @@ import AppKit
 import ExplorerCore
 
 /// The details view.
-final class FileListViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
+final class FileListViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
+                                    NSTextFieldDelegate, NSMenuDelegate {
     var onOpen: (([FileItem]) -> Void)?
     var onBack: (() -> Void)?
     var onRefresh: (() -> Void)?
     var onSelectionChange: (() -> Void)?
+    var onRename: ((URL, String) -> Void)?
+    var contextMenu: (() -> [NSMenuItem])?
+
+    private var renaming: (item: FileItem, field: NSTextField)?
+    /// A refresh that arrived during a rename; applied afterwards so the editor is not destroyed.
+    private var deferredListing: (() -> Void)?
 
     private(set) var sort = FileSort()
     private var items: [FileItem] = []
@@ -41,6 +48,13 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         table.target = self
         table.doubleAction = #selector(doubleClicked)
         table.onKey = { [weak self] in self?.handle($0) ?? false }
+        let menu = NSMenu()
+        menu.delegate = self
+        table.menu = menu
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshCutMarks),
+                                               name: FileClipboard.changed, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshCutMarks),
+                                               name: NSApplication.didBecomeActiveNotification, object: nil)
 
         let scroll = NSScrollView()
         scroll.documentView = table
@@ -52,22 +66,28 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     func focus() { view.window?.makeFirstResponder(table) }
 
     func clear() {
+        deferredListing = nil
+        cancelRename()
         items = []
         table.reloadData()
     }
 
     /// Replaces the listing, keeping the selection by file name across refreshes.
-    func show(_ newItems: [FileItem], sortedBy usedSort: FileSort, selecting: URL?) {
+    func show(_ newItems: [FileItem], sortedBy usedSort: FileSort, selecting: [URL]) {
+        if renaming != nil {
+            deferredListing = { [weak self] in self?.show(newItems, sortedBy: usedSort, selecting: selecting) }
+            return
+        }
         var selected = Set(selectedItems.map(\.name))
-        if let selecting { selected = [selecting.lastPathComponent] }
+        if !selecting.isEmpty { selected = Set(selecting.map(\.lastPathComponent)) }
         // The sort may have changed while the folder was loading.
         items = usedSort == sort ? newItems : sort.sorted(newItems)
         table.reloadData()
         select(names: selected)
-        if selecting != nil, table.selectedRow >= 0 { table.scrollRowToVisible(table.selectedRow) }
+        if !selecting.isEmpty, table.selectedRow >= 0 { table.scrollRowToVisible(table.selectedRow) }
     }
 
-    private var selectedItems: [FileItem] {
+    var selectedItems: [FileItem] {
         table.selectedRowIndexes.compactMap { $0 < items.count ? items[$0] : nil }
     }
 
@@ -83,6 +103,19 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     private func handle(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        let command: Selector?
+        switch (event.keyCode, modifiers) {
+        case (120, []): command = #selector(PaneViewController.renameSelection(_:)) // F2
+        case (117, []), (51, [.command]), (117, [.command]):
+            command = #selector(PaneViewController.moveSelectionToTrash(_:))
+        case (51, [.command, .shift]), (117, [.command, .shift]):
+            command = #selector(PaneViewController.deleteSelectionPermanently(_:))
+        default: command = nil
+        }
+        if let command {
+            if !event.isARepeat { NSApp.sendAction(command, to: nil, from: self) }
+            return true
+        }
         guard modifiers.isEmpty else { return false }
         switch event.keyCode {
         case 36, 76: // Return, keypad Enter
@@ -95,6 +128,84 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             return false
         }
         return true
+    }
+
+    // MARK: Rename
+
+    func beginRename() {
+        let row = table.selectedRow
+        let column = table.column(withIdentifier: .init(SortKey.name.rawValue))
+        guard renaming == nil, table.numberOfSelectedRows == 1, row >= 0, row < items.count else { return }
+        table.scrollRowToVisible(row)
+        guard let cell = table.view(atColumn: column, row: row, makeIfNecessary: true) as? FileCell else { return }
+        let item = items[row]
+        let field = cell.label
+        renaming = (item, field)
+        field.isEditable = true
+        field.delegate = self
+        view.window?.makeFirstResponder(field)
+        // Select the name without its extension.
+        let name = item.name as NSString
+        let stem = item.isFolder ? name : name.deletingPathExtension as NSString
+        field.currentEditor()?.selectedRange = NSRange(location: 0, length: stem.length)
+    }
+
+    private func cancelRename() {
+        guard let current = renaming else { return }
+        current.field.stringValue = current.item.name
+        finishRename(commit: false)
+        focus()
+    }
+
+    private func finishRename(commit: Bool) {
+        guard let (item, field) = renaming else { return }
+        renaming = nil
+        let newName = field.stringValue
+        field.isEditable = false
+        field.delegate = nil
+        field.abortEditing()
+        field.stringValue = item.name
+        let deferred = deferredListing
+        deferredListing = nil
+        deferred?()
+        if commit && newName != item.name { onRename?(item.url, newName) }
+    }
+
+    func controlTextDidEndEditing(_ notification: Notification) {
+        let movement = notification.userInfo?["NSTextMovement"] as? Int
+        // Wait for AppKit to finish ending the edit before touching the table.
+        DispatchQueue.main.async {
+            self.finishRename(commit: true)
+            if movement == NSTextMovement.return.rawValue { self.focus() }
+        }
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        cancelRename()
+        return true
+    }
+
+    // MARK: Context menu
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        // Right-clicking outside the selection moves it, as in Explorer.
+        let row = table.clickedRow
+        if row < 0 {
+            table.deselectAll(nil)
+        } else if !table.selectedRowIndexes.contains(row) {
+            table.selectRowIndexes([row], byExtendingSelection: false)
+        }
+        focus()
+        menu.removeAllItems()
+        contextMenu?().forEach(menu.addItem)
+    }
+
+    @objc private func refreshCutMarks() {
+        let rows = table.rows(in: table.visibleRect)
+        guard renaming == nil, rows.length > 0 else { return }
+        table.reloadData(forRowIndexes: IndexSet(integersIn: rows.location..<(rows.location + rows.length)),
+                         columnIndexes: IndexSet(integersIn: 0..<table.numberOfColumns))
     }
 
     // MARK: Table
@@ -133,7 +244,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         cell.label.alignment = key == .size ? .right : .natural
         cell.label.textColor = key == .name ? .labelColor : .secondaryLabelColor
         cell.imageView?.image = key == .name ? icon(for: item) : nil
-        cell.alphaValue = item.isHidden ? 0.55 : 1
+        cell.alphaValue = FileClipboard.shared.isCut(item.url) ? 0.4 : item.isHidden ? 0.55 : 1
         return cell
     }
 

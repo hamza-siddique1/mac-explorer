@@ -10,7 +10,7 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
     private var loadGeneration = 0
     private let loadQueue = DispatchQueue(label: "pane.load", qos: .userInitiated, attributes: .concurrent)
 
-    private let list = FileListViewController()
+    let list = FileListViewController()
     private let addressBar = AddressBar()
     private let status = NSTextField(labelWithString: "")
     private lazy var backButton = navButton("chevron.left", "Back", #selector(goBack(_:)))
@@ -61,6 +61,8 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         list.onBack = { [weak self] in self?.goBack(nil) }
         list.onRefresh = { [weak self] in self?.refresh(nil) }
         list.onSelectionChange = { [weak self] in self?.updateStatus() }
+        list.onRename = { [weak self] in self?.rename($0, to: $1) }
+        list.contextMenu = { [weak self] in self.map { ContextMenu.items(hasSelection: $0.list.selectionCount > 0) } ?? [] }
         addressBar.onNavigate = { [weak self] in self?.navigate(to: $0) }
         addressBar.onSubmit = { [weak self] in self?.submitAddress($0) }
         addressBar.onEndEditing = { [weak self] in self?.focusList() }
@@ -69,6 +71,24 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
     }
 
     func focusList() { list.focus() }
+
+    var currentFolder: URL { history.current }
+
+    /// While typing in a field, Undo belongs to the text, not to files.
+    override func responds(to selector: Selector!) -> Bool {
+        if selector == #selector(undo(_:)), isViewLoaded, isEditingText { return false }
+        return super.responds(to: selector)
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        updateWindowTitle()
+    }
+
+    private func updateWindowTitle() {
+        let folder = history.current
+        view.window?.title = folder.path == "/" ? "Macintosh HD" : folder.lastPathComponent
+    }
 
     // MARK: Navigation
 
@@ -103,6 +123,7 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
     @objc func openFullDiskAccessSettings(_ sender: Any?) { FullDiskAccess.openSettings() }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if let valid = validateFileAction(menuItem) { return valid }
         switch menuItem.action {
         case #selector(goBack(_:)): return history.canGoBack
         case #selector(goForward(_:)): return history.canGoForward
@@ -113,14 +134,14 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         return true
     }
 
-    private func open(_ items: [FileItem]) {
+    func open(_ items: [FileItem]) {
         if items.count == 1, items[0].isFolder {
             navigate(to: items[0].url)
             return
         }
         for item in items where !item.isFolder {
             if !NSWorkspace.shared.open(item.url) {
-                showAlert("“\(item.name)” could not be opened.", "No application is able to open it.")
+                Alerts.show("“\(item.name)” could not be opened.", "No application is able to open it.", in: view.window)
             }
         }
     }
@@ -129,16 +150,8 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         switch PathInput.resolve(text, relativeTo: history.current) {
         case .folder(let url): navigate(to: url)
         case .file(let url): NSWorkspace.shared.open(url)
-        case .notFound: showAlert("Path not found", "There is no file or folder at “\(text)”.")
+        case .notFound: Alerts.show("Path not found", "There is no file or folder at “\(text)”.", in: view.window)
         }
-    }
-
-    private func showAlert(_ title: String, _ message: String) {
-        guard let window = view.window else { return }
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = message
-        alert.beginSheetModal(for: window)
     }
 
     // MARK: Loading
@@ -146,7 +159,7 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
     private func showCurrentFolder(selecting: URL? = nil) {
         let folder = history.current
         addressBar.show(folder)
-        view.window?.title = folder.path == "/" ? "/" : folder.lastPathComponent
+        updateWindowTitle()
         backButton.isEnabled = history.canGoBack
         forwardButton.isEnabled = history.canGoForward
         upButton.isEnabled = history.canGoUp
@@ -154,10 +167,11 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
         errorView.isHidden = true
         status.stringValue = "Loading…"
         watcher = FolderWatcher(folder: folder) { [weak self] in self?.reload() }
-        reload(selecting: selecting)
+        reload(selecting: selecting.map { [$0] } ?? [])
     }
 
-    private func reload(selecting: URL? = nil) {
+    /// Reads the folder again. `selecting` replaces the selection once loaded.
+    func reload(selecting: [URL] = [], thenRename: Bool = false) {
         loadGeneration += 1
         let generation = loadGeneration
         let folder = history.current
@@ -171,6 +185,7 @@ final class PaneViewController: NSViewController, NSMenuItemValidation {
                 case .success(let items):
                     self.errorView.isHidden = true
                     self.list.show(items, sortedBy: sort, selecting: selecting)
+                    if thenRename { self.list.beginRename() }
                     self.updateStatus()
                 case .failure(let error):
                     self.list.clear()
